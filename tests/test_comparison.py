@@ -208,7 +208,7 @@ class ComparisonTests(unittest.TestCase):
         self.write_snapshots(original, original)
         self.report.write_text("original", encoding="utf-8")
         invalid = self.root / "invalid.json"
-        invalid.write_text('{"schema_version": 2}', encoding="utf-8")
+        invalid.write_text('{"schema_version": 99}', encoding="utf-8")
         base = ["history", str(self.before), str(self.after)]
         cases = (
             ([*base, "--json-report", str(self.report)], "at least three"),
@@ -228,7 +228,7 @@ class ComparisonTests(unittest.TestCase):
 
     def test_rejects_invalid_snapshots_without_writing_a_report(self):
         valid = snapshot([definition("align")], {"sample": ("pending",)})
-        unsupported = {**valid, "schema_version": 2}
+        unsupported = {**valid, "schema_version": 99}
         invalid_status = copy.deepcopy(valid)
         invalid_status["rows"][0]["steps"]["align"]["status"] = "unknown"
         duplicate = copy.deepcopy(valid)

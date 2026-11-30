@@ -38,8 +38,10 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(current.getvalue(), legacy.getvalue() + f"JSON report: {self.snapshot}\n")
         self.assertEqual(self.report.read_bytes(), original)
 
-        snapshot = json.loads(self.snapshot.read_text(encoding="utf-8"))
-        self.assertEqual(snapshot["schema_version"], 1)
+        document = json.loads(self.snapshot.read_text(encoding="utf-8"))
+        self.assertEqual(document["schema_version"], 2)
+        self.assertEqual(document["kind"], "seqrun-qc.snapshot")
+        snapshot = document["run"]
         self.assertEqual([step["name"] for step in snapshot["steps"]], ["trim", "qc"])
         self.assertEqual(snapshot["status_totals"], dict(complete=0, failed=0, incomplete=0, pending=2))
         rows = snapshot["rows"]
@@ -51,6 +53,12 @@ class SnapshotTests(unittest.TestCase):
         trim = rows[0]["steps"]["trim"]
         self.assertEqual(record["trim_status"], trim["status"])
         self.assertEqual(record["trim_evidence"], format_evidence(trim["evidence"]))
+        legacy_path = self.root / "schema1.json"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([*self.args, "--json-report", str(legacy_path),
+                                   "--snapshot-version", "1"]), 1)
+        self.assertEqual(json.loads(legacy_path.read_text(encoding="utf-8")),
+                         {"schema_version": 1, **snapshot})
 
     def test_invalid_destination_leaves_first_report_untouched(self):
         self.report.write_text("original", encoding="utf-8")

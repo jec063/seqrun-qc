@@ -14,8 +14,8 @@ from .gate import gate
 from .history import history
 from .pipeline import expand_template, step_status, validate_placeholders
 from .reports import format_evidence, validate_destinations, write_json
-from .snapshots import SCHEMA_VERSION, STATUSES, reject_json_constant
-from .validation import validate_snapshots
+from .snapshots import SNAPSHOT_VERSION, SNAPSHOT_VERSIONS, STATUSES, encode_snapshot, reject_json_constant
+from .validation import migrate_snapshot, validate_snapshots
 
 DONE_MARKER = "done.marker"
 FAILURE_RECORD = "failed.txt"
@@ -234,7 +234,6 @@ def collect_snapshot(sheet, output_dir, steps):
             definition["directory"] = "{sample_id}/{step}"
         definitions.append({"name": name, **definition})
     return {
-        "schema_version": SCHEMA_VERSION,
         "steps": definitions,
         "status_totals": totals,
         "rows": rows,
@@ -258,7 +257,8 @@ def write_csv(report, snapshot):
             writer.writerow(record)
 
 
-def check(sheet, output_dir, report, steps=DEFAULT_STEPS, *, json_report=None, config=None):
+def check(sheet, output_dir, report, steps=DEFAULT_STEPS, *, json_report=None, config=None,
+          snapshot_version=SNAPSHOT_VERSION):
     snapshot, inputs = collect_snapshot(sheet, output_dir, steps)
     if config is not None:
         inputs.add(config)
@@ -266,7 +266,7 @@ def check(sheet, output_dir, report, steps=DEFAULT_STEPS, *, json_report=None, c
     validate_destinations(destinations, inputs)
     write_csv(report, snapshot)
     if json_report is not None:
-        write_json(json_report, snapshot)
+        write_json(json_report, encode_snapshot(snapshot, snapshot_version))
 
     rows = snapshot["rows"]
     invalid = [row for row in rows if row["issues"]]
@@ -289,6 +289,10 @@ def main(argv=None):
     command.add_argument("output_dir", type=Path, help="existing pipeline output directory")
     command.add_argument("--report", type=Path, default=Path("seqrun-qc-status.csv"))
     command.add_argument("--json-report", type=Path, help="write a JSON run snapshot")
+    command.add_argument(
+        "--snapshot-version", type=int, choices=SNAPSHOT_VERSIONS, default=SNAPSHOT_VERSION,
+        help="schema version for the JSON snapshot (default: 2)",
+    )
     command.add_argument("--config", type=Path, help="JSON file defining pipeline steps")
     compare_command = commands.add_parser("compare", help="compare two saved run snapshots")
     compare_command.add_argument("before", type=Path)
@@ -319,8 +323,17 @@ def main(argv=None):
     validate_command = commands.add_parser("validate", help="validate saved snapshots offline")
     validate_command.add_argument("snapshots", metavar="SNAPSHOT", type=Path, nargs="+")
     validate_command.add_argument("--json-report", type=Path, help="write per-file validation results as JSON")
+    migrate_command = commands.add_parser("migrate", help="convert a saved snapshot without modifying it")
+    migrate_command.add_argument("snapshot", type=Path)
+    migrate_command.add_argument("--json-report", type=Path, required=True, help="write the converted snapshot")
+    migrate_command.add_argument(
+        "--snapshot-version", type=int, choices=SNAPSHOT_VERSIONS, default=SNAPSHOT_VERSION,
+        help="schema version for the converted snapshot (default: 2)",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "migrate":
+            return migrate_snapshot(args.snapshot, args.json_report, args.snapshot_version)
         if args.command == "validate":
             return validate_snapshots(args.snapshots, json_report=args.json_report)
         if args.command == "gate":
@@ -343,7 +356,7 @@ def main(argv=None):
             steps = load_steps(args.config)
         return check(
             args.sample_sheet, args.output_dir, args.report, steps,
-            json_report=args.json_report, config=args.config,
+            json_report=args.json_report, config=args.config, snapshot_version=args.snapshot_version,
         )
     except (OSError, ValueError, RuntimeError, csv.Error) as exc:
         print(f"seqrun-qc: {exc}", file=sys.stderr)

@@ -62,3 +62,39 @@ class ValidationTests(unittest.TestCase):
                 self.assertEqual(main(["validate", str(self.valid), "--json-report", str(path)]), 2)
                 self.assertIn("must differ", errors.getvalue())
                 self.assertEqual(self.valid.read_bytes(), original)
+
+    def test_offline_migration_preserves_run_data_in_both_directions(self):
+        original = self.valid.read_bytes()
+        converted = self.root / "schema2.json"
+        restored = self.root / "schema1.json"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["migrate", str(self.valid), "--json-report", str(converted)]), 0)
+            self.assertEqual(main(["migrate", str(converted), "--json-report", str(restored),
+                                   "--snapshot-version", "1"]), 0)
+            self.assertEqual(main(["validate", str(self.valid), str(converted),
+                                   "--json-report", str(self.report)]), 0)
+        data = json.loads(converted.read_text(encoding="utf-8"))
+        self.assertEqual(data["schema_version"], 2)
+        self.assertEqual(data["kind"], "seqrun-qc.snapshot")
+        self.assertEqual({"schema_version": 1, **data["run"]}, json.loads(original))
+        self.assertEqual(json.loads(restored.read_text(encoding="utf-8")), json.loads(original))
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual([entry["snapshot_schema_version"] for entry in report["results"]], [1, 2])
+        with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["migrate", str(self.valid), "--json-report", str(self.valid)]), 2)
+        self.assertEqual(self.valid.read_bytes(), original)
+
+    def test_rejects_mislabeled_or_malformed_schema2_snapshots(self):
+        run = json.loads(self.valid.read_text(encoding="utf-8"))
+        run.pop("schema_version")
+        bad = self.root / "bad.json"
+        for fields, message in (
+            ({"kind": "wrong"}, "snapshot kind must be"),
+            ({"run": []}, "requires a run object"),
+            ({"run": {**run, "schema_version": 1}}, "without a schema_version field"),
+        ):
+            document = {"schema_version": 2, "kind": "seqrun-qc.snapshot", "run": run, **fields}
+            bad.write_text(json.dumps(document), encoding="utf-8")
+            with self.subTest(fields=fields.keys()), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main(["validate", str(bad)]), 2)
+                self.assertIn(message, err.getvalue())

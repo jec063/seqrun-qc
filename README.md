@@ -6,6 +6,8 @@
 
 [Compatibility in 1.x](docs/compatibility.md) covers the CLI, exit codes, and report formats.
 
+Trying the 2.0 release candidate? See the [snapshot migration guide](docs/v2-migration.md).
+
 ## Install and run
 
 To install the stable release with Python 3.10 or later:
@@ -147,13 +149,12 @@ To make a regression fail a script, add `--fail-on-regression`. This demo exits 
 "$qc" compare "$reports/before.json" "$reports/after.json" --fail-on-regression
 ```
 
-### Snapshot JSON schema, version 1
+### Snapshot JSON schemas
 
-The root is an object with these fields:
+The 2.0 release candidate writes schema 2 by default. It places the run data under a `run` object and adds `kind: "seqrun-qc.snapshot"` alongside `schema_version: 2`. Schema 1 places the same run data at the root with `schema_version: 1`. Use `--snapshot-version 1` to keep writing snapshots for 1.x readers.
 
 | Field | Contents |
 | --- | --- |
-| `schema_version` | Integer `1`. |
 | `steps` | Ordered array of step definitions with `name`, `directory`, `done_marker`, `failed_marker`, and an ordered `outputs` array. Omitted config fields are stored with their defaults. |
 | `status_totals` | Object with integer counts for `complete`, `failed`, `incomplete`, and `pending`. |
 | `rows` | Array in sample-sheet order. Each row has its original starting line number (`row`), the three sample-sheet fields, an `issues` array, and a `steps` object keyed by step name. |

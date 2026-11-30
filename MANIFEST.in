@@ -1,3 +1,4 @@
 recursive-include demo *.bam *.bai *.csv *.done *.fastq *.json *.marker *.tsv *.txt
 include docs/compatibility.md
+include docs/v2-migration.md
 recursive-include tests *.csv *.json *.md *.py *.sh
