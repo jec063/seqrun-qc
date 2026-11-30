@@ -306,15 +306,19 @@ def main(argv=None):
     )
     gate_command = commands.add_parser("gate", help="require selected steps to be complete")
     gate_command.add_argument("snapshot", type=Path)
-    gate_command.add_argument(
-        "--require-complete", metavar="STEP", action="append", required=True,
+    gate_rules = gate_command.add_mutually_exclusive_group(required=True)
+    gate_rules.add_argument(
+        "--require-complete", metavar="STEP", action="append",
         help="require this step for every valid sample (repeat for multiple steps)",
     )
+    gate_rules.add_argument("--policy", type=Path, help="read required steps and sample minimum from JSON")
     gate_command.add_argument("--json-report", type=Path, help="write the gate result as JSON")
     args = parser.parse_args(argv)
     try:
         if args.command == "gate":
-            return gate(args.snapshot, args.require_complete, json_report=args.json_report)
+            return gate(
+                args.snapshot, args.require_complete, policy_path=args.policy, json_report=args.json_report
+            )
         if args.command == "history":
             return history(
                 args.snapshots, json_report=args.json_report, html_report=args.html_report,

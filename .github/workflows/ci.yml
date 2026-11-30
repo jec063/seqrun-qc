@@ -140,7 +140,7 @@ jobs:
             echo "QC gate exited $gate_exit for an incomplete run, expected 1" >&2
             exit 1
           fi
-          seqrun-qc gate "$demo_dir/final.json" --require-complete align \
+          seqrun-qc gate "$demo_dir/final.json" --policy demo/rerun/gate-policy.json \
             --json-report "$demo_dir/gate-final.json"
 
           python - "$demo_dir" <<'PYTHON'
@@ -172,4 +172,5 @@ jobs:
           assert "regresses.filtered.bam" in unmet["evidence"]["absent"]
           ready = json.loads((root / "gate-final.json").read_text(encoding="utf-8"))
           assert ready["passed"] is True and ready["valid_samples"] == 3 and ready["unmet_steps"] == []
+          assert ready["required_steps"] == ["align"] and ready["minimum_valid_samples"] == 3
           PYTHON
