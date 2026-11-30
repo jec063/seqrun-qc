@@ -14,6 +14,7 @@ from .gate import gate
 from .history import history
 from .pipeline import expand_template, step_status, validate_placeholders
 from .reports import format_evidence, validate_destinations, write_json
+from .schema import snapshot_schema
 from .snapshots import SNAPSHOT_VERSION, SNAPSHOT_VERSIONS, STATUSES, encode_snapshot, reject_json_constant
 from .validation import migrate_snapshot, validate_snapshots
 
@@ -336,8 +337,16 @@ def main(argv=None):
         "--snapshot-version", type=int, choices=SNAPSHOT_VERSIONS, default=SNAPSHOT_VERSION,
         help="schema version for the converted snapshot (default: 2)",
     )
+    schema_command = commands.add_parser("schema", help="print the JSON Schema for run snapshots")
+    schema_command.add_argument(
+        "--snapshot-version", type=int, choices=SNAPSHOT_VERSIONS, default=SNAPSHOT_VERSION,
+        help="snapshot schema version to describe (default: 2)",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "schema":
+            print(json.dumps(snapshot_schema(args.snapshot_version), indent=2))
+            return 0
         if args.command == "migrate":
             return migrate_snapshot(args.snapshot, args.json_report, args.snapshot_version)
         if args.command == "validate":

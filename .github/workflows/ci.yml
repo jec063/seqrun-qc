@@ -221,7 +221,7 @@ jobs:
           assert [result["valid"] for result in preflight["results"]] == [True, False, True]
           assert "unsupported schema version 99" in preflight["results"][1]["error"]
           PYTHON
-      - name: Verify upgrade and rollback with v1.2.0
+      - name: Verify snapshot schemas and older readers
         shell: bash
         run: |
           work_dir=$(mktemp -d)
@@ -232,9 +232,13 @@ jobs:
           cp -R demo/rerun/final "$work_dir/output"
           for version in v1 v2; do
             qc=seqrun-qc
-            if [ "$version" = v1 ]; then qc="$old_qc"; fi
+            label_args=(--run-label "Current demo run")
+            if [ "$version" = v1 ]; then
+              qc="$old_qc"
+              label_args=()
+            fi
             "$qc" check demo/rerun/samples.csv "$work_dir/output" --config demo/flat/steps.json \
-              --report "$work_dir/$version.csv" --json-report "$work_dir/$version.json"
+              --report "$work_dir/$version.csv" --json-report "$work_dir/$version.json" "${label_args[@]}"
           done
           mv "$work_dir/output" "$work_dir/output-moved"
 
@@ -245,6 +249,11 @@ jobs:
           "$old_qc" validate "$work_dir/rollback.json"
           "$old_qc" compare "$work_dir/v1.json" "$work_dir/rollback.json" --fail-on-regression
 
+          python -m venv "$work_dir/v2-reader"
+          "$work_dir/v2-reader/bin/python" -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.0.0'
+          "$work_dir/v2-reader/bin/seqrun-qc" validate "$work_dir/v2.json"
+          "$work_dir/v2-reader/bin/seqrun-qc" compare "$work_dir/v1.json" "$work_dir/v2.json" --fail-on-regression
+
           reader_exit=0
           "$old_qc" validate "$work_dir/v2.json" || reader_exit=$?
           if [ "$reader_exit" -ne 2 ]; then
@@ -252,10 +261,14 @@ jobs:
             exit 1
           fi
 
+          seqrun-qc schema --snapshot-version 1 > "$work_dir/schema1.json"
+          seqrun-qc schema > "$work_dir/schema2.json"
+          python -m pip install 'jsonschema>=4,<5'
           python - "$work_dir" <<'PYTHON'
           import json
           import sys
           from pathlib import Path
+          from jsonschema import Draft202012Validator
 
           directory = Path(sys.argv[1])
           original = json.loads((directory / "v1.json").read_text(encoding="utf-8"))
@@ -267,6 +280,14 @@ jobs:
           assert rollback == original
           assert upgrade["changed_definitions"] == [] and upgrade["transitions"] == []
           assert (directory / "v1.csv").read_bytes() == (directory / "v2.csv").read_bytes()
+          assert current["label"] == "Current demo run"
+          for version, snapshot in ((1, original), (2, current)):
+              schema = json.loads((directory / f"schema{version}.json").read_text(encoding="utf-8"))
+              Draft202012Validator.check_schema(schema)
+              validator = Draft202012Validator(schema)
+              validator.validate(snapshot)
+              assert not validator.is_valid({**snapshot, "schema_version": 99})
+          assert not validator.is_valid({**current, "kind": "unknown"})
           PYTHON
       - name: Verify wheel and source distribution
         shell: bash

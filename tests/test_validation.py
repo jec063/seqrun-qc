@@ -31,6 +31,21 @@ class ValidationTests(unittest.TestCase):
             "results": [{"path": str(self.valid), "valid": True, "snapshot_schema_version": 1}],
         })
 
+    def test_schema_command_describes_default_and_legacy_documents(self):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(["schema"]), 0)
+        current = json.loads(output.getvalue())
+        self.assertEqual(current["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        self.assertEqual(current["required"], ["schema_version", "kind", "run"])
+        self.assertEqual(current["properties"]["kind"]["const"], "seqrun-qc.snapshot")
+        self.assertIn("label", current["properties"])
+
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(["schema", "--snapshot-version", "1"]), 0)
+        legacy = json.loads(output.getvalue())
+        self.assertEqual(legacy["required"], ["schema_version", "steps", "status_totals", "rows"])
+        self.assertEqual(legacy["properties"]["schema_version"]["const"], 1)
+
     def test_reports_mixed_errors_and_continues_in_argument_order(self):
         malformed = self.root / "malformed.json"
         unsupported = self.root / "unsupported.json"
