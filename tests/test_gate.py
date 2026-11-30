@@ -17,8 +17,10 @@ class GateTests(unittest.TestCase):
         root = Path(work.name)
         self.saved = root / "run.json"
         self.report = root / "gate.json"
+        self.policy = root / "policy.json"
         self.steps = [definition("align"), definition("qc")]
         self.args = ["gate", str(self.saved), "--require-complete", "align"]
+        self.policy_args = ["gate", str(self.saved), "--policy", str(self.policy)]
 
     def save(self, samples, invalid=()):
         self.saved.write_text(json.dumps(snapshot(self.steps, samples, invalid)), encoding="utf-8")
@@ -72,3 +74,64 @@ class GateTests(unittest.TestCase):
             self.assertEqual(main([*self.args, "--json-report", str(self.report)]), 2)
         self.assertIn("unsupported schema version", error.getvalue())
         self.assertFalse(self.report.exists())
+
+    def test_policy_requires_minimum_even_when_required_steps_are_complete(self):
+        self.save({"one": ("complete", "pending")})
+        policy = {"schema_version": 1, "required_steps": ["align"], "minimum_valid_samples": 2}
+        self.policy.write_text(json.dumps(policy), encoding="utf-8")
+        args = [*self.policy_args, "--json-report", str(self.report)]
+        with redirect_stdout(io.StringIO()) as terminal:
+            self.assertEqual(main(args), 1)
+        self.assertIn("At least 2 valid samples are required.", terminal.getvalue())
+        result = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["minimum_valid_samples"], 2)
+        self.assertEqual(result["unmet_steps"], [])
+
+        self.save({"one": ("complete", "pending"), "two": ("complete", "failed")})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(args), 0)
+        self.assertTrue(json.loads(self.report.read_text(encoding="utf-8"))["passed"])
+
+    def test_policy_defaults_to_one_sample_and_keeps_row_validation(self):
+        self.policy.write_text('{"schema_version": 1, "required_steps": ["align"]}', encoding="utf-8")
+        self.save({"one": ("complete", "pending")})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(self.policy_args), 0)
+        self.save({"one": ("complete", "pending")}, [("bad", ["missing read2 path"])])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(self.policy_args), 1)
+
+    def test_invalid_policies_leave_existing_report_untouched(self):
+        self.save({"one": ("complete", "pending")})
+        self.report.write_text("original", encoding="utf-8")
+        for content, message in (
+            ('{', "invalid gate policy"),
+            ('{"schema_version": 2}', "unsupported policy schema version"),
+            ('{"schema_version": 1, "required_steps": []}', "nonempty list"),
+            ('{"schema_version": 1, "required_steps": ["align", "align"]}', "duplicates"),
+            ('{"schema_version": 1, "required_steps": ["unknown"]}', "unknown required steps"),
+            ('{"schema_version": 1, "required_steps": ["align"], "minimum_valid_samples": true}',
+             "positive integer"),
+            ('{"schema_version": 1, "required_steps": ["align"], "minimum_samples": 3}',
+             "unknown policy fields"),
+            ('{"schema_version": 1, "required_steps": ["align"], "required_steps": ["qc"]}',
+             "duplicate field"),
+        ):
+            with self.subTest(content=content), redirect_stderr(io.StringIO()) as error:
+                self.policy.write_text(content, encoding="utf-8")
+                self.assertEqual(main([*self.policy_args, "--json-report", str(self.report)]), 2)
+                self.assertIn(message, error.getvalue())
+                self.assertEqual(self.report.read_text(encoding="utf-8"), "original")
+
+    def test_policy_cannot_be_overwritten_or_combined_with_step_flags(self):
+        original = '{"schema_version": 1, "required_steps": ["align"]}'
+        self.policy.write_text(original, encoding="utf-8")
+        self.save({"one": ("complete", "pending")})
+        with redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(main([*self.policy_args, "--json-report", str(self.policy)]), 2)
+        self.assertIn("must differ", error.getvalue())
+        self.assertEqual(self.policy.read_text(encoding="utf-8"), original)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            main([*self.policy_args, "--require-complete", "align"])
+        self.assertEqual(error.exception.code, 2)

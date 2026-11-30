@@ -201,3 +201,22 @@ After the rerun and history demos, try the gate on the second and final snapshot
 The second snapshot exits `1` because the `regresses` sample is missing its BAM. The final snapshot exits `0` because all three samples have completed alignment. Exit `2` indicates an invalid argument, snapshot, or report destination. Unknown step names are errors.
 
 The optional JSON report includes the gate result (`passed`), selected steps, valid sample count, invalid rows, and unmet required steps with their saved evidence. The report is written on either a pass or a gate failure.
+
+#### Reuse a gate policy
+
+Store gate rules in a JSON file and pass it with `--policy` in place of the `--require-complete` flags. For example, [the demo policy](demo/rerun/gate-policy.json) requires completed alignment for at least three valid samples.
+
+```json
+{
+  "schema_version": 1,
+  "required_steps": ["align"],
+  "minimum_valid_samples": 3
+}
+```
+
+```sh
+"$qc" gate "$reports/final.json" --policy demo/rerun/gate-policy.json \
+  --json-report "$reports/gate-policy-result.json"
+```
+
+`required_steps` must contain one or more distinct step names. `minimum_valid_samples` is an optional positive integer and defaults to one. Rows with validation issues still fail the gate even when the sample minimum is met. A policy report also includes the effective `minimum_valid_samples`. An unmet minimum exits `1`, and an invalid policy exits `2`.
