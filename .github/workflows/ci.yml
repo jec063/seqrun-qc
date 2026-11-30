@@ -99,14 +99,16 @@ jobs:
           demo_dir=$(mktemp -d)
           trap 'rm -rf "$demo_dir"' EXIT
 
-          for run in before after; do
+          for run in before after final; do
             cp -R "demo/rerun/$run" "$demo_dir/$run"
+            expected_exit=1
+            if [ "$run" = final ]; then expected_exit=0; fi
             check_exit=0
             seqrun-qc check demo/rerun/samples.csv "$demo_dir/$run" \
               --config demo/flat/steps.json --report "$demo_dir/$run.csv" \
               --json-report "$demo_dir/$run.json" || check_exit=$?
-            if [ "$check_exit" -ne 1 ]; then
-              echo "$run check exited $check_exit, expected 1" >&2
+            if [ "$check_exit" -ne "$expected_exit" ]; then
+              echo "$run check exited $check_exit, expected $expected_exit" >&2
               exit 1
             fi
             test -s "$demo_dir/$run.csv"
@@ -119,6 +121,14 @@ jobs:
             --fail-on-regression || compare_exit=$?
           if [ "$compare_exit" -ne 1 ]; then
             echo "Comparison exited $compare_exit, expected 1" >&2
+            exit 1
+          fi
+
+          history_exit=0
+          seqrun-qc history "$demo_dir/before.json" "$demo_dir/after.json" "$demo_dir/final.json" \
+            --json-report "$demo_dir/history.json" --fail-on-regression || history_exit=$?
+          if [ "$history_exit" -ne 1 ]; then
+            echo "History exited $history_exit, expected 1" >&2
             exit 1
           fi
 
@@ -135,4 +145,10 @@ jobs:
           html = (root / "comparison.html").read_text(encoding="utf-8")
           for text in ("Run snapshot comparison", "recovers.filtered.bam.bai", "regresses.filtered.bam"):
               assert text in html, text
+          history = json.loads((root / "history.json").read_text(encoding="utf-8"))
+          assert history["counts"] == {"transitions": 3, "regressions": 1, "recoveries": 2}
+          assert history["intervals"][1]["transitions"] == [
+              {"sample_id": "regresses", "step": "align", "before": "incomplete",
+               "after": "complete", "change": "recovery"},
+          ]
           PYTHON

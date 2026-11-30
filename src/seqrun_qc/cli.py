@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path, PureWindowsPath
 
 from .comparison import compare
+from .history import history
 from .pipeline import expand_template, step_status, validate_placeholders
 from .reports import format_evidence, validate_destinations, write_json
 from .snapshots import SCHEMA_VERSION, STATUSES, reject_json_constant
@@ -295,8 +296,18 @@ def main(argv=None):
     compare_command.add_argument(
         "--fail-on-regression", action="store_true", help="exit 1 if a complete step regressed"
     )
+    history_command = commands.add_parser("history", help="compare consecutive saved snapshots")
+    history_command.add_argument("snapshots", metavar="SNAPSHOT", type=Path, nargs="+")
+    history_command.add_argument("--json-report", type=Path, help="write run history as JSON")
+    history_command.add_argument(
+        "--fail-on-regression", action="store_true", help="exit 1 if any interval has a regression"
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "history":
+            return history(
+                args.snapshots, json_report=args.json_report, fail_on_regression=args.fail_on_regression
+            )
         if args.command == "compare":
             return compare(
                 args.before, args.after, json_report=args.json_report,

@@ -135,6 +135,47 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(json.loads(self.report.read_text(encoding="utf-8"))["counts"]["regressions"], 1)
         self.assertIn("Regression", self.html.read_text(encoding="utf-8"))
 
+    def test_history_keeps_regressions_that_recover_in_a_later_snapshot(self):
+        final = self.root / "final.json"
+        original = snapshot([definition("align")], {"sample": ("complete",)})
+        interrupted = snapshot([definition("align")], {"sample": ("incomplete",)})
+        self.write_snapshots(original, interrupted)
+        final.write_text(json.dumps(original), encoding="utf-8")
+        args = ["history", str(self.before), str(self.after), str(final),
+                "--json-report", str(self.report)]
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(args), 0)
+            self.assertEqual(main([*args, "--fail-on-regression"]), 1)
+        self.assertIn("complete -> incomplete (regression)", output.getvalue())
+        self.assertIn("incomplete -> complete (recovery)", output.getvalue())
+        result = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(result["snapshots"], [str(self.before), str(self.after), str(final)])
+        self.assertEqual(result["counts"], {"transitions": 2, "regressions": 1, "recoveries": 1})
+        self.assertEqual(
+            [interval["transitions"][0]["change"] for interval in result["intervals"]],
+            ["regression", "recovery"],
+        )
+
+    def test_history_errors_leave_report_untouched(self):
+        original = snapshot([definition("align")], {"sample": ("complete",)})
+        self.write_snapshots(original, original)
+        self.report.write_text("original", encoding="utf-8")
+        invalid = self.root / "invalid.json"
+        invalid.write_text('{"schema_version": 2}', encoding="utf-8")
+        base = ["history", str(self.before), str(self.after)]
+        cases = (
+            ([*base, "--json-report", str(self.report)], "at least three"),
+            ([*base, str(invalid), "--json-report", str(self.report)], "unsupported schema version"),
+            ([*base, str(self.before), "--json-report", str(self.after)], "must differ"),
+        )
+        before = self.after.read_bytes()
+        for args, message in cases:
+            with self.subTest(message=message), redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(main(args), 2)
+                self.assertIn(message, error.getvalue())
+                self.assertEqual(self.report.read_text(encoding="utf-8"), "original")
+                self.assertEqual(self.after.read_bytes(), before)
+
     def test_rejects_invalid_snapshots_without_writing_a_report(self):
         valid = snapshot([definition("align")], {"sample": ("pending",)})
         unsupported = {**valid, "schema_version": 2}

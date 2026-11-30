@@ -163,4 +163,21 @@ The comparison JSON also has `schema_version: 1`. It includes `validation` and `
 | `check` | `1` | Reports were written and at least one row or step needs attention. |
 | `compare` | `0` | Comparison succeeded. This is the default even if there are regressions. |
 | `compare --fail-on-regression` | `1` | Comparison succeeded and at least one step regressed under the same definition. Requested reports are still written. |
-| Either | `2` | Usage, validation, or I/O error, including an unsupported snapshot schema. |
+| Any command | `2` | Usage, validation, or I/O error, including an unsupported snapshot schema. |
+
+### Track changes over several reruns
+
+Use `history` with three or more snapshots in run order. It compares each adjacent pair, so a regression still appears in the history if the last run has recovered. It uses the same matching rules as `compare`, including separate handling for changed step definitions. The original pipeline files can be moved or removed.
+
+After the [rerun quick start](#rerun-quick-start), capture the final demo run and compare the three snapshots.
+
+```sh
+"$qc" check demo/rerun/samples.csv demo/rerun/final --config demo/flat/steps.json \
+  --report "$reports/final.csv" --json-report "$reports/final.json"
+"$qc" history "$reports/before.json" "$reports/after.json" "$reports/final.json" \
+  --json-report "$reports/history.json"
+```
+
+The demo reports three transitions across two intervals, with one regression and two recoveries. The JSON includes a schema version, ordered snapshot paths, aggregate counts, and ordered interval summaries with transitions, validation counts, and sample and step changes.
+
+`history` exits `0` after a successful comparison. With `--fail-on-regression`, it writes the requested report and exits `1` if any interval had a regression.
