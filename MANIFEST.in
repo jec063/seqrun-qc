@@ -1,0 +1,2 @@
+recursive-include demo *.bam *.bai *.csv *.done *.fastq *.json *.marker *.tsv *.txt
+recursive-include tests *.csv *.json *.md *.py *.sh

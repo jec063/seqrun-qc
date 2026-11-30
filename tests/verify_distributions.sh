@@ -33,3 +33,8 @@ data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 assert data["counts"] == {"transitions": 2, "regressions": 1, "recoveries": 1}, data["counts"]
 PYTHON
 done
+
+tar -xzf "${sources[0]}"
+source_name=${sources[0]##*/}
+cd "${source_name%.tar.gz}"
+"$work_dir/$source_name.venv/bin/python" -m unittest discover -s tests -q
