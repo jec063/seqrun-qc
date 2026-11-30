@@ -164,6 +164,66 @@ class ComparisonTests(unittest.TestCase):
                 "step", "before", "after", "change",
             ]])
 
+    def test_sample_filter_scopes_counts_and_regression_exit(self):
+        selected = "target<run>"
+        old = snapshot(
+            [definition("align")], {selected: ("incomplete",), "other-id": ("complete",)},
+            [("duplicate", ["duplicate sample_id"]), ("duplicate", ["duplicate sample_id"])],
+        )
+        new = snapshot([definition("align")], {selected: ("complete",), "other-id": ("failed",)})
+        self.write_snapshots(old, new)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main([
+                *self.args, "--sample-id", selected, "--sample-id", "duplicate",
+                "--fail-on-regression", "--json-report", str(self.report),
+                "--html-report", str(self.html), "--csv-report", str(self.csv),
+            ]), 0)
+        result = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(result["sample_filter"], ["duplicate", selected])
+        self.assertEqual(result["counts"], {"transitions": 1, "regressions": 0, "recoveries": 1})
+        self.assertEqual(result["status_totals"]["before"]["complete"], 0)
+        self.assertEqual(result["validation"]["before"],
+                         {"rows": 3, "rows_with_issues": 2, "issues": 2})
+        self.assertEqual(result["validation"]["after"]["rows"], 1)
+        self.assertIn("Sample filter", output.getvalue())
+        html = self.html.read_text(encoding="utf-8")
+        self.assertIn("Sample filter <code>duplicate</code>, <code>target&lt;run&gt;</code>", html)
+        self.assertNotIn("other-id", html)
+        with self.csv.open(newline="", encoding="utf-8") as handle:
+            self.assertEqual([row["sample_id"] for row in csv.DictReader(handle)], [selected])
+
+    def test_history_filter_can_match_a_sample_that_appears_later(self):
+        final = self.root / "final.json"
+        original = snapshot([definition("align")], {"other": ("complete",)})
+        middle = snapshot([definition("align")], {"keep": ("complete",), "other": ("failed",)})
+        last = snapshot([definition("align")], {"keep": ("pending",), "other": ("complete",)})
+        self.write_snapshots(original, middle)
+        final.write_text(json.dumps(last), encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([
+                "history", str(self.before), str(self.after), str(final), "--sample-id", "keep",
+                "--fail-on-regression", "--json-report", str(self.report), "--html-report", str(self.html),
+            ]), 1)
+        result = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(result["sample_filter"], ["keep"])
+        first, second = result["intervals"]
+        self.assertEqual(first["added_samples"], ["keep"])
+        self.assertEqual(first["status_totals"]["before"]["complete"], 0)
+        self.assertEqual(second["transitions"][0]["sample_id"], "keep")
+        self.assertEqual(result["counts"], {"transitions": 1, "regressions": 1, "recoveries": 0})
+        self.assertIn("Sample filter <code>keep</code>", self.html.read_text(encoding="utf-8"))
+
+    def test_filter_rejects_unknown_sample_ids_before_writing(self):
+        data = snapshot([definition("align")], {"known": ("complete",)})
+        self.write_snapshots(data, data)
+        self.report.write_text("original", encoding="utf-8")
+        for command in (self.args, ["history", str(self.before), str(self.after), str(self.before)]):
+            with self.subTest(command=command[0]), redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(main([*command, "--sample-id", "known", "--sample-id", "missing",
+                                       "--json-report", str(self.report)]), 2)
+                self.assertIn("sample IDs not found in the supplied snapshots: 'missing'", errors.getvalue())
+                self.assertEqual(self.report.read_text(encoding="utf-8"), "original")
+
     def test_history_keeps_regressions_that_recover_in_a_later_snapshot(self):
         final = self.root / "final & evidence.json"
         sample = '<img src=x onerror="alert(1)">'

@@ -1,6 +1,7 @@
 """Inspect sample rows and file evidence from saved snapshots."""
 
 from .reports import format_evidence, validate_destinations, write_json
+from .sample_selection import matching_rows, require_found_samples
 from .snapshots import SCHEMA_VERSION, load_snapshot
 
 
@@ -8,10 +9,9 @@ def inspect_snapshot(path, sample_ids=(), *, json_report=None):
     snapshot = load_snapshot(path)
     all_rows = snapshot.run["rows"]
     selected = set(sample_ids)
-    missing = selected.difference(row["sample_id"] for row in all_rows)
-    if missing:
-        raise ValueError(f"sample IDs not found in snapshot: {', '.join(map(repr, sorted(missing)))}")
-    rows = [row for row in all_rows if not selected or row["sample_id"] in selected]
+    rows = matching_rows(all_rows, selected)
+    if selected:
+        require_found_samples(selected, (row["sample_id"] for row in rows))
     step_names = [step["name"] for step in snapshot.run["steps"]]
 
     if json_report is not None:
