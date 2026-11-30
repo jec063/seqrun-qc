@@ -10,8 +10,9 @@ Seqrun-qc uses [Semantic Versioning](https://semver.org/). Within 1.x, upgrades 
 | `compare BEFORE AFTER` | Two run snapshots, in before/after order. | Optional `--json-report PATH`, `--html-report PATH`, and `--csv-report PATH` (since 1.1). |
 | `history SNAPSHOT SNAPSHOT SNAPSHOT [...]` | Three or more run snapshots, in run order. | Optional `--json-report PATH`, `--html-report PATH`, and `--csv-report PATH` (since 1.1). |
 | `gate SNAPSHOT` | One run snapshot and either a repeatable `--require-complete STEP` or `--policy PATH`. | Optional `--json-report PATH`. |
+| `validate SNAPSHOT [...]` (since 1.2) | One or more run snapshots. | Optional `--json-report PATH` with per-file results. |
 
-`compare`, `history`, and `gate` work from saved evidence. They can run after the original pipeline outputs have been moved or removed. Use the exit status and machine-readable reports in automation. Terminal wording and HTML markup can change within 1.x.
+`compare`, `history`, `gate`, and `validate` work from saved evidence. They can run after the original pipeline outputs have been moved or removed. Use the exit status and machine-readable reports in automation. Terminal wording and HTML markup can change within 1.x.
 
 ## Exit codes
 
@@ -22,6 +23,8 @@ Seqrun-qc uses [Semantic Versioning](https://semver.org/). Within 1.x, upgrades 
 | `gate` | All selected steps and sample requirements pass. | A required step is non-complete, a sample-sheet row is invalid, or the run falls below the sample minimum. |
 
 Exit `1` is a completed evaluation, so any requested reports are written. Exit `2` means a usage, input validation, or I/O error. A regression for `compare` or `history` is a transition from complete to a non-complete status under the same step definition.
+
+`validate` exits `0` if all snapshots are valid and `2` if any input is invalid or unreadable. A mixed batch still produces a requested validation report. A snapshot containing non-complete steps or sample-sheet issues can pass snapshot validation.
 
 ## CSV and JSON
 
@@ -38,6 +41,7 @@ The `schema_version` field versions each JSON format independently of the packag
 | History report | `snapshots`, `counts`, and `intervals`, all in supplied run order where applicable. Each interval has the comparison fields except the per-sample `samples` array and its own `schema_version`. |
 | Gate report | `required_steps`, `passed`, `valid_samples`, `invalid_rows`, and `unmet_steps`. Policy-based evaluations also include `minimum_valid_samples`. |
 | Gate policy input | Required `required_steps` and optional `minimum_valid_samples`, with a default of one. The input must explicitly declare `schema_version: 1`. |
+| Validation report | `valid_count`, `invalid_count`, and `results` in argument order. Each result includes `path`, `valid`, and either `snapshot_schema_version` or a human-readable `error`. |
 
 Snapshots and gate policies with unsupported schema versions are rejected with exit `2`. Snapshot validation includes consistency between the saved status and file evidence. Step configs use the documented [pipeline configuration fields](../README.md#configure-pipeline-steps). Their default directories and markers are preserved.
 

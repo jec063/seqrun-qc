@@ -15,6 +15,7 @@ from .history import history
 from .pipeline import expand_template, step_status, validate_placeholders
 from .reports import format_evidence, validate_destinations, write_json
 from .snapshots import SCHEMA_VERSION, STATUSES, reject_json_constant
+from .validation import validate_snapshots
 
 DONE_MARKER = "done.marker"
 FAILURE_RECORD = "failed.txt"
@@ -315,8 +316,13 @@ def main(argv=None):
     )
     gate_rules.add_argument("--policy", type=Path, help="read required steps and sample minimum from JSON")
     gate_command.add_argument("--json-report", type=Path, help="write the gate result as JSON")
+    validate_command = commands.add_parser("validate", help="validate saved snapshots offline")
+    validate_command.add_argument("snapshots", metavar="SNAPSHOT", type=Path, nargs="+")
+    validate_command.add_argument("--json-report", type=Path, help="write per-file validation results as JSON")
     args = parser.parse_args(argv)
     try:
+        if args.command == "validate":
+            return validate_snapshots(args.snapshots, json_report=args.json_report)
         if args.command == "gate":
             return gate(
                 args.snapshot, args.require_complete, policy_path=args.policy, json_report=args.json_report
