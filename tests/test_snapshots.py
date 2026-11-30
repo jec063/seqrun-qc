@@ -78,6 +78,26 @@ class SnapshotTests(unittest.TestCase):
                 self.assertEqual(self.report.read_text(encoding="utf-8"), "original")
         self.assertFalse(expected_artifact.exists())
 
+    def test_labels_are_opt_in_and_require_a_schema_2_json_report(self):
+        self.report.write_text("original", encoding="utf-8")
+        args = [*self.args, "--json-report", str(self.snapshot)]
+        for options, message in (
+            ([*self.args, "--run-label", "demo"], "requires --json-report"),
+            ([*args, "--run-label", "demo", "--snapshot-version", "1"], "require snapshot schema 2"),
+            ([*args, "--run-label", "  "], "nonblank printable"),
+            ([*args, "--run-label", "two\nlines"], "nonblank printable"),
+        ):
+            with self.subTest(options=options), redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(main(options), 2)
+                self.assertIn(message, errors.getvalue())
+                self.assertEqual(self.report.read_text(encoding="utf-8"), "original")
+                self.assertFalse(self.snapshot.exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([*args, "--run-label", "Demo <before>"]), 1)
+        document = json.loads(self.snapshot.read_text(encoding="utf-8"))
+        self.assertEqual(document["label"], "Demo <before>")
+        self.assertNotIn("label", document["run"])
+
     def test_symlink_loop_in_read_path_remains_a_row_issue(self):
         self.read.unlink()
         self.read.symlink_to(self.read)

@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from dataclasses import dataclass
 
 from .pipeline import expand_template, step_status, validate_placeholders
 
@@ -13,12 +14,24 @@ STATUSES = ("complete", "failed", "incomplete", "pending")
 DEFINITION_FIELDS = ("name", "directory", "done_marker", "failed_marker", "outputs")
 
 
+@dataclass(frozen=True)
+class Snapshot:
+    version: int
+    run: dict
+    label: str | None = None
+
+
 def strings(value):
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def reject_json_constant(value):
     raise ValueError(f"invalid JSON constant {value}")
+
+
+def validate_run_label(label):
+    if not isinstance(label, str) or not label.strip() or not label.isprintable():
+        raise ValueError("run label must be nonblank printable text")
 
 
 def validate_step_result(sample_id, definition, result, label):
@@ -125,22 +138,31 @@ def decode_snapshot(document):
     if type(version) is not int or version not in SNAPSHOT_VERSIONS:
         raise ValueError(f"unsupported schema version {version!r}; expected 1 or 2")
     if version == 1:
-        return document
+        run = {key: value for key, value in document.items() if key != "schema_version"}
+        return Snapshot(version, run)
 
     if document.get("kind") != SNAPSHOT_KIND:
         raise ValueError(f"schema 2 snapshot kind must be {SNAPSHOT_KIND!r}")
     run = document.get("run")
     if not isinstance(run, dict) or "schema_version" in run:
         raise ValueError("schema 2 snapshot requires a run object without a schema_version field")
-    return {"schema_version": version, **run}
+    label = document.get("label")
+    if "label" in document:
+        validate_run_label(label)
+    return Snapshot(version, run, label)
 
 
-def encode_snapshot(snapshot, version):
-    run = {key: value for key, value in snapshot.items() if key != "schema_version"}
+def encode_snapshot(run, version, *, label=None):
     if version == 1:
+        if label is not None:
+            raise ValueError("run labels require snapshot schema 2")
         return {"schema_version": 1, **run}
     if version == SNAPSHOT_VERSION:
-        return {"schema_version": version, "kind": SNAPSHOT_KIND, "run": run}
+        document = {"schema_version": version, "kind": SNAPSHOT_KIND, "run": run}
+        if label is not None:
+            validate_run_label(label)
+            document["label"] = label
+        return document
     raise ValueError(f"unsupported output snapshot schema version {version!r}")
 
 
@@ -149,7 +171,7 @@ def load_snapshot(path):
         with path.open(encoding="utf-8") as handle:
             document = json.load(handle, parse_constant=reject_json_constant)
         snapshot = decode_snapshot(document)
-        validate_run(snapshot)
+        validate_run(snapshot.run)
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError(f"invalid snapshot {path}: {exc}") from exc
     return snapshot

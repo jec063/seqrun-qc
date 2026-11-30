@@ -109,7 +109,10 @@ def print_summary(comparison):
 
 def compare(before, after, *, json_report=None, html_report=None, csv_report=None,
             fail_on_regression=False):
-    result = compare_snapshots(load_snapshot(before), load_snapshot(after))
+    old, new = load_snapshot(before), load_snapshot(after)
+    result = compare_snapshots(old.run, new.run)
+    if old.label is not None or new.label is not None:
+        result["run_labels"] = {"before": old.label, "after": new.label}
     destinations = [path for path in (json_report, html_report, csv_report) if path is not None]
     if destinations:
         validate_destinations(destinations, [before, after])

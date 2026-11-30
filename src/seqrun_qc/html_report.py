@@ -93,6 +93,7 @@ def render_changes(comparison, *, omit_empty=False):
 def render_html(comparison):
     validation = comparison["validation"]
     totals = comparison["status_totals"]
+    labels = comparison.get("run_labels", {})
 
     headers = ("Sample rows", "Rows with issues", "Validation issues", *STATUSES)
     count_rows = []
@@ -100,7 +101,10 @@ def render_html(comparison):
         values = [validation[side][key] for key in ("rows", "rows_with_issues", "issues")]
         values.extend(totals[side][status] for status in STATUSES)
         cells = "".join(f"<td>{value}</td>" for value in values)
-        count_rows.append(f'<tr><th scope="row">{side.title()}</th>{cells}</tr>')
+        heading = side.title()
+        if labels.get(side) is not None:
+            heading += f"<br>{escape(labels[side])}"
+        count_rows.append(f'<tr><th scope="row">{heading}</th>{cells}</tr>')
 
     sample_rows = []
     for sample in comparison["samples"]:
@@ -154,6 +158,7 @@ def render_history_interval(index, interval):
 
 def render_history_html(history):
     intervals = history["intervals"]
+    labels = history.get("run_labels")
     run_rows = []
     for index, path in enumerate(history["snapshots"]):
         interval, side = (intervals[index - 1], "after") if index else (intervals[0], "before")
@@ -162,7 +167,10 @@ def render_history_html(history):
         values = [validation["rows"], validation["rows_with_issues"], validation["issues"]]
         values.extend(totals[status] for status in STATUSES)
         cells = "".join(f"<td>{value}</td>" for value in values)
-        run_rows.append(f'<tr><th scope="row">Run {index + 1}<br>{escape(path)}</th>{cells}</tr>')
+        heading = f"Run {index + 1}"
+        if labels is not None and labels[index] is not None:
+            heading += f"<br>{escape(labels[index])}"
+        run_rows.append(f'<tr><th scope="row">{heading}<br>{escape(path)}</th>{cells}</tr>')
 
     contents = f"""{render_counts(history["counts"])}
 <h2>Snapshots in run order</h2>
@@ -195,6 +203,8 @@ def render_gate_html(report):
 <p><strong>{len(unmet_steps)}</strong>Unmet required steps</p>
 </div>
 <p>Required steps {required}</p>"""]
+    if "run_label" in report:
+        sections.insert(0, f'<p>Run <strong>{escape(report["run_label"])}</strong></p>')
     if valid_samples < minimum:
         sections.append(f"<p>The run needs at least {minimum} valid samples to pass.</p>")
     if invalid_rows:
