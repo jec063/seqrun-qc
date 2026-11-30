@@ -1,5 +1,6 @@
 """Shared formatting and destination checks for report writers."""
 
+import csv
 import json
 import os
 import stat
@@ -50,6 +51,28 @@ def validate_destinations(destinations, inputs):
 
 def write_json(path, document):
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+TRANSITION_FIELDS = ("sample_id", "step", "before", "after", "change")
+
+
+def spreadsheet_text(value):
+    if value.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")) or value.startswith(
+        ("\t", "\r", "\n")
+    ):
+        return "'" + value
+    return value
+
+
+def write_transition_csv(path, intervals):
+    with path.open("w", encoding="utf-8", errors="backslashreplace", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(("interval", "before_snapshot", "after_snapshot", *TRANSITION_FIELDS))
+        for index, (before, after, transitions) in enumerate(intervals, start=1):
+            sources = (spreadsheet_text(str(before)), spreadsheet_text(str(after)))
+            for transition in transitions:
+                values = [spreadsheet_text(transition[key]) for key in TRANSITION_FIELDS]
+                writer.writerow((index, *sources, *values))
 
 
 def format_evidence(evidence):

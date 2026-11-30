@@ -1,7 +1,7 @@
 """Compare saved results by sample ID and step name."""
 
 from .html_report import render_html
-from .reports import validate_destinations, write_json
+from .reports import validate_destinations, write_json, write_transition_csv
 from .snapshots import DEFINITION_FIELDS, SCHEMA_VERSION, STATUSES, load_snapshot
 
 
@@ -107,18 +107,23 @@ def print_summary(comparison):
               f"{item['before']} -> {item['after']} ({item['change']})")
 
 
-def compare(before, after, *, json_report=None, html_report=None, fail_on_regression=False):
+def compare(before, after, *, json_report=None, html_report=None, csv_report=None,
+            fail_on_regression=False):
     result = compare_snapshots(load_snapshot(before), load_snapshot(after))
-    destinations = [path for path in (json_report, html_report) if path is not None]
+    destinations = [path for path in (json_report, html_report, csv_report) if path is not None]
     if destinations:
         validate_destinations(destinations, [before, after])
     if json_report is not None:
         write_json(json_report, result)
     if html_report is not None:
         html_report.write_text(render_html(result), encoding="utf-8", errors="xmlcharrefreplace")
+    if csv_report is not None:
+        write_transition_csv(csv_report, [(before, after, result["transitions"])])
     print_summary(result)
     if json_report is not None:
         print(f"JSON report: {json_report}")
     if html_report is not None:
         print(f"HTML report: {html_report}")
+    if csv_report is not None:
+        print(f"CSV report: {csv_report}")
     return int(fail_on_regression and result["counts"]["regressions"] > 0)

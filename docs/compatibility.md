@@ -7,8 +7,8 @@ Seqrun-qc uses [Semantic Versioning](https://semver.org/). Within 1.x, upgrades 
 | Command | Inputs | Reports |
 | --- | --- | --- |
 | `check SAMPLE_SHEET OUTPUT_DIR` | CSV sample sheet and a directory. Optional `--config PATH` selects step definitions. | CSV at `--report PATH` or `seqrun-qc-status.csv`. Optional snapshot via `--json-report PATH`. |
-| `compare BEFORE AFTER` | Two run snapshots, in before/after order. | Optional `--json-report PATH` and `--html-report PATH`. |
-| `history SNAPSHOT SNAPSHOT SNAPSHOT [...]` | Three or more run snapshots, in run order. | Optional `--json-report PATH` and `--html-report PATH`. |
+| `compare BEFORE AFTER` | Two run snapshots, in before/after order. | Optional `--json-report PATH`, `--html-report PATH`, and `--csv-report PATH` (since 1.1). |
+| `history SNAPSHOT SNAPSHOT SNAPSHOT [...]` | Three or more run snapshots, in run order. | Optional `--json-report PATH`, `--html-report PATH`, and `--csv-report PATH` (since 1.1). |
 | `gate SNAPSHOT` | One run snapshot and either a repeatable `--require-complete STEP` or `--policy PATH`. | Optional `--json-report PATH`. |
 
 `compare`, `history`, and `gate` work from saved evidence. They can run after the original pipeline outputs have been moved or removed. Use the exit status and machine-readable reports in automation. Terminal wording and HTML markup can change within 1.x.
@@ -26,6 +26,8 @@ Exit `1` is a completed evaluation, so any requested reports are written. Exit `
 ## CSV and JSON
 
 The `check` CSV starts with `row,sample_id,read1,read2,issues`, followed by `<step>_status` and `<step>_evidence` for each step in config order. The default steps are `trim` then `qc`. Rows remain in sample-sheet order. The `row` column is the starting line number in the sample sheet, counting the header. Invalid rows retain their issues and have empty step columns. Step status values are `complete`, `failed`, `incomplete`, and `pending`.
+
+The transition CSV has `interval,before_snapshot,after_snapshot,sample_id,step,before,after,change` in that order. `compare` always uses interval 1. `history` numbers intervals in supplied run order. The `change` values are `regression`, `recovery`, and `changed`. File paths reflect the supplied snapshot arguments, and formula-like cells receive an apostrophe prefix for spreadsheet use.
 
 The `schema_version` field versions each JSON format independently of the package version. Version 1 is supported for the following formats.
 

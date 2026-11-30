@@ -118,6 +118,7 @@ jobs:
           compare_exit=0
           seqrun-qc compare "$demo_dir/before.json" "$demo_dir/after.json" \
             --json-report "$demo_dir/comparison.json" --html-report "$demo_dir/comparison.html" \
+            --csv-report "$demo_dir/comparison.csv" \
             --fail-on-regression || compare_exit=$?
           if [ "$compare_exit" -ne 1 ]; then
             echo "Comparison exited $compare_exit, expected 1" >&2
@@ -127,6 +128,7 @@ jobs:
           history_exit=0
           seqrun-qc history "$demo_dir/before.json" "$demo_dir/after.json" "$demo_dir/final.json" \
             --json-report "$demo_dir/history.json" --html-report "$demo_dir/history.html" \
+            --csv-report "$demo_dir/history.csv" \
             --fail-on-regression || history_exit=$?
           if [ "$history_exit" -ne 1 ]; then
             echo "History exited $history_exit, expected 1" >&2
@@ -144,6 +146,7 @@ jobs:
             --json-report "$demo_dir/gate-final.json"
 
           python - "$demo_dir" <<'PYTHON'
+          import csv
           import json
           import sys
           from pathlib import Path
@@ -162,6 +165,14 @@ jobs:
               {"sample_id": "regresses", "step": "align", "before": "incomplete",
                "after": "complete", "change": "recovery"},
           ]
+          for report_name, expected in (
+              ("comparison.csv", [("1", "recovers", "recovery"), ("1", "regresses", "regression")]),
+              ("history.csv", [("1", "recovers", "recovery"), ("1", "regresses", "regression"),
+                               ("2", "regresses", "recovery")]),
+          ):
+              with (root / report_name).open(encoding="utf-8", newline="") as handle:
+                  rows = [(row["interval"], row["sample_id"], row["change"]) for row in csv.DictReader(handle)]
+              assert rows == expected, rows
           history_html = (root / "history.html").read_text(encoding="utf-8")
           for text in ("Run snapshot history", "Run 1 → Run 2", "Run 2 → Run 3", "Regression", "Recovery"):
               assert text in history_html, text
