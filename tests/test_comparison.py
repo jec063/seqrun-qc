@@ -136,13 +136,14 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("Regression", self.html.read_text(encoding="utf-8"))
 
     def test_history_keeps_regressions_that_recover_in_a_later_snapshot(self):
-        final = self.root / "final.json"
-        original = snapshot([definition("align")], {"sample": ("complete",)})
-        interrupted = snapshot([definition("align")], {"sample": ("incomplete",)})
+        final = self.root / "<final>.json"
+        sample = '<img src=x onerror="alert(1)">'
+        original = snapshot([definition("align")], {sample: ("complete",)})
+        interrupted = snapshot([definition("align")], {sample: ("incomplete",)})
         self.write_snapshots(original, interrupted)
         final.write_text(json.dumps(original), encoding="utf-8")
         args = ["history", str(self.before), str(self.after), str(final),
-                "--json-report", str(self.report)]
+                "--json-report", str(self.report), "--html-report", str(self.html)]
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(args), 0)
             self.assertEqual(main([*args, "--fail-on-regression"]), 1)
@@ -155,6 +156,15 @@ class ComparisonTests(unittest.TestCase):
             [interval["transitions"][0]["change"] for interval in result["intervals"]],
             ["regression", "recovery"],
         )
+        html = self.html.read_text(encoding="utf-8")
+        self.assertIn("Run snapshot history", html)
+        self.assertIn("Run 1 → Run 2", html)
+        self.assertIn("Run 2 → Run 3", html)
+        self.assertIn('class="status regression">Regression', html)
+        self.assertIn('class="status recovery">Recovery', html)
+        self.assertIn("&lt;final&gt;.json", html)
+        self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", html)
+        self.assertNotIn(sample, html)
 
     def test_history_errors_leave_report_untouched(self):
         original = snapshot([definition("align")], {"sample": ("complete",)})
@@ -167,6 +177,9 @@ class ComparisonTests(unittest.TestCase):
             ([*base, "--json-report", str(self.report)], "at least three"),
             ([*base, str(invalid), "--json-report", str(self.report)], "unsupported schema version"),
             ([*base, str(self.before), "--json-report", str(self.after)], "must differ"),
+            ([*base, str(self.before), "--json-report", str(self.report),
+              "--html-report", str(self.report)], "must differ"),
+            ([*base, str(self.before), "--html-report", str(self.after)], "must differ"),
         )
         before = self.after.read_bytes()
         for args, message in cases:
