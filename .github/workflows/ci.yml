@@ -211,6 +211,53 @@ jobs:
           assert [result["valid"] for result in preflight["results"]] == [True, False, True]
           assert "unsupported schema version 99" in preflight["results"][1]["error"]
           PYTHON
+      - name: Verify upgrade and rollback with v1.2.0
+        shell: bash
+        run: |
+          work_dir=$(mktemp -d)
+          trap 'rm -rf "$work_dir"' EXIT
+          python -m venv "$work_dir/v1"
+          "$work_dir/v1/bin/python" -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v1.2.0'
+          old_qc="$work_dir/v1/bin/seqrun-qc"
+          cp -R demo/rerun/final "$work_dir/output"
+          for version in v1 v2; do
+            qc=seqrun-qc
+            if [ "$version" = v1 ]; then qc="$old_qc"; fi
+            "$qc" check demo/rerun/samples.csv "$work_dir/output" --config demo/flat/steps.json \
+              --report "$work_dir/$version.csv" --json-report "$work_dir/$version.json"
+          done
+          mv "$work_dir/output" "$work_dir/output-moved"
+
+          seqrun-qc compare "$work_dir/v1.json" "$work_dir/v2.json" \
+            --json-report "$work_dir/upgrade.json" --fail-on-regression
+          seqrun-qc migrate "$work_dir/v2.json" --snapshot-version 1 \
+            --json-report "$work_dir/rollback.json"
+          "$old_qc" validate "$work_dir/rollback.json"
+          "$old_qc" compare "$work_dir/v1.json" "$work_dir/rollback.json" --fail-on-regression
+
+          reader_exit=0
+          "$old_qc" validate "$work_dir/v2.json" || reader_exit=$?
+          if [ "$reader_exit" -ne 2 ]; then
+            echo "v1.2.0 exited $reader_exit for a schema 2 snapshot, expected 2" >&2
+            exit 1
+          fi
+
+          python - "$work_dir" <<'PYTHON'
+          import json
+          import sys
+          from pathlib import Path
+
+          directory = Path(sys.argv[1])
+          original = json.loads((directory / "v1.json").read_text(encoding="utf-8"))
+          current = json.loads((directory / "v2.json").read_text(encoding="utf-8"))
+          rollback = json.loads((directory / "rollback.json").read_text(encoding="utf-8"))
+          upgrade = json.loads((directory / "upgrade.json").read_text(encoding="utf-8"))
+          assert original["schema_version"] == 1
+          assert current["schema_version"] == 2 and current["kind"] == "seqrun-qc.snapshot"
+          assert rollback == original
+          assert upgrade["changed_definitions"] == [] and upgrade["transitions"] == []
+          assert (directory / "v1.csv").read_bytes() == (directory / "v2.csv").read_bytes()
+          PYTHON
       - name: Verify wheel and source distribution
         shell: bash
         run: |

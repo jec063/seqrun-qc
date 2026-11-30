@@ -1,21 +1,21 @@
-# Snapshot migration for the seqrun-qc 2.0 release candidate
+# Snapshot migration for seqrun-qc 2.0
 
-The release candidate changes the default **JSON snapshot** written by `check`. The envelope identifies the artifact as `seqrun-qc.snapshot` and keeps the run data separate from document-level fields. This matters when a directory contains several JSON report types and an automation needs to distinguish saved runs from other reports.
+Seqrun-qc 2.0 changes the default **JSON snapshot** written by `check`. The envelope identifies the artifact as `seqrun-qc.snapshot` and keeps the run data separate from document-level fields. Scripts that handle multiple JSON report types can use `kind` to identify saved runs.
 
 | Schema | Document shape |
 | --- | --- |
 | 1 (1.x default) | `schema_version: 1`, with `steps`, `status_totals`, and `rows` at the top level. |
-| 2 (candidate default) | `schema_version: 2`, `kind: "seqrun-qc.snapshot"`, and a `run` object containing `steps`, `status_totals`, and `rows`. |
+| 2 (2.x default) | `schema_version: 2`, `kind: "seqrun-qc.snapshot"`, and a `run` object containing `steps`, `status_totals`, and `rows`. |
 
-The run data and evidence rules are the same in both versions. The candidate reads both formats. You can mix them in `compare`, `history`, and `validate`, or use either to run a `gate`. CSV output, other JSON report formats, and existing evaluation exit codes continue to work as documented.
+The run data and evidence rules are the same in both versions. Seqrun-qc 2.0 reads both formats. You can mix them in `compare`, `history`, and `validate`, or use either to run a `gate`. CSV output, other JSON report formats, and existing evaluation exit codes continue to work as documented.
 
-## Try the candidate before switching
+## Verify your snapshots before switching
 
 Install it in a separate virtual environment.
 
 ```sh
 python3 -m venv .venv-v2
-.venv-v2/bin/python -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.0.0-rc.1'
+.venv-v2/bin/python -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.0.0'
 qc=.venv-v2/bin/seqrun-qc
 "$qc" validate saved-run.json
 "$qc" migrate saved-run.json --json-report saved-run-v2.json
@@ -30,4 +30,4 @@ A 1.x reader expects schema 1. While updating downstream readers, use `check --j
 "$qc" migrate saved-run-v2.json --snapshot-version 1 --json-report saved-run-v1.json
 ```
 
-For custom JSON readers, use `schema_version` to select the layout and check `kind` before reading `run` for schema 2. Keep your original snapshots until the candidate gives the expected results in your workflow.
+For custom JSON readers, use `schema_version` to select the layout and check `kind` before reading `run` for schema 2. Keep your original snapshots until version 2 gives the expected results in your workflow. CI checks both directions with a separate installation of v1.2.0.
