@@ -136,7 +136,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("Regression", self.html.read_text(encoding="utf-8"))
 
     def test_history_keeps_regressions_that_recover_in_a_later_snapshot(self):
-        final = self.root / "<final>.json"
+        final = self.root / "final & evidence.json"
         sample = '<img src=x onerror="alert(1)">'
         original = snapshot([definition("align")], {sample: ("complete",)})
         interrupted = snapshot([definition("align")], {sample: ("incomplete",)})
@@ -162,7 +162,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("Run 2 → Run 3", html)
         self.assertIn('class="status regression">Regression', html)
         self.assertIn('class="status recovery">Recovery', html)
-        self.assertIn("&lt;final&gt;.json", html)
+        self.assertIn("final &amp; evidence.json", html)
         self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", html)
         self.assertNotIn(sample, html)
 
