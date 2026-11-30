@@ -13,7 +13,7 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.3.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.4.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -165,6 +165,18 @@ seqrun-qc schema --snapshot-version 1 > snapshot-v1.schema.json
 ```
 
 These schemas check document structure. Use `seqrun-qc validate` for checks that depend on relationships in the data, such as matching statuses to file evidence or checking saved totals.
+
+### Inspect saved samples
+
+Use `inspect` to see the status and evidence for samples in a schema 1 or 2 snapshot, even after the pipeline files have moved. For example, after the [rerun quick start](#rerun-quick-start):
+
+```sh
+"$qc" inspect "$reports/after.json" --sample-id regresses --json-report "$reports/sample.json"
+```
+
+Omit `--sample-id` to see every row. Repeat it to select multiple exact IDs. The output preserves sample-sheet order and includes duplicate or invalid rows with their validation messages.
+
+The optional JSON report keeps the saved rows, their evidence, and ordered step names. It also includes the source snapshot path, its schema version, and its run label if present. Successful inspection exits `0` even if the selected rows have issues or unmet steps. An unknown sample ID, invalid snapshot, or unusable report path exits `2`.
 
 | Field | Contents |
 | --- | --- |

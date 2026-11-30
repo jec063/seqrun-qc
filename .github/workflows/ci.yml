@@ -144,6 +144,8 @@ jobs:
           fi
           seqrun-qc gate "$demo_dir/final.json" --policy demo/rerun/gate-policy.json \
             --json-report "$demo_dir/gate-final.json" --html-report "$demo_dir/gate-final.html"
+          seqrun-qc inspect "$demo_dir/after.json" --sample-id regresses \
+            --json-report "$demo_dir/inspection.json"
 
           legacy=tests/fixtures/compatibility/v0.2.0-before.json
           seqrun-qc migrate "$legacy" --json-report "$demo_dir/migrated.json"
@@ -212,6 +214,12 @@ jobs:
           assert valid["valid_count"] == 3 and valid["invalid_count"] == 0
           assert [row["snapshot_schema_version"] for row in valid["results"]] == [1, 2, 1]
           assert valid["results"][1]["run_label"] == "final"
+          inspection = json.loads((root / "inspection.json").read_text(encoding="utf-8"))
+          assert inspection["run_label"] == "after" and inspection["step_names"] == ["align"]
+          inspected, = inspection["rows"]
+          assert inspected["sample_id"] == "regresses"
+          assert inspected["steps"]["align"]["status"] == "incomplete"
+          assert "regresses.filtered.bam" in inspected["steps"]["align"]["evidence"]["absent"]
           original = json.loads(Path("tests/fixtures/compatibility/v0.2.0-before.json").read_text(encoding="utf-8"))
           migrated = json.loads((root / "migrated.json").read_text(encoding="utf-8"))
           assert migrated["kind"] == "seqrun-qc.snapshot" and migrated["schema_version"] == 2
