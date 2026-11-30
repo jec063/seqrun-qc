@@ -320,6 +320,7 @@ def main(argv=None):
     )
     gate_rules.add_argument("--policy", type=Path, help="read required steps and sample minimum from JSON")
     gate_command.add_argument("--json-report", type=Path, help="write the gate result as JSON")
+    gate_command.add_argument("--html-report", type=Path, help="write a standalone HTML gate report")
     validate_command = commands.add_parser("validate", help="validate saved snapshots offline")
     validate_command.add_argument("snapshots", metavar="SNAPSHOT", type=Path, nargs="+")
     validate_command.add_argument("--json-report", type=Path, help="write per-file validation results as JSON")
@@ -338,7 +339,8 @@ def main(argv=None):
             return validate_snapshots(args.snapshots, json_report=args.json_report)
         if args.command == "gate":
             return gate(
-                args.snapshot, args.require_complete, policy_path=args.policy, json_report=args.json_report
+                args.snapshot, args.require_complete, policy_path=args.policy,
+                json_report=args.json_report, html_report=args.html_report,
             )
         if args.command == "history":
             return history(

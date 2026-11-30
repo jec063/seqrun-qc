@@ -2,6 +2,7 @@
 
 import json
 
+from .html_report import render_gate_html
 from .reports import format_evidence, validate_destinations, write_json
 from .snapshots import SCHEMA_VERSION, load_snapshot, reject_json_constant
 
@@ -47,7 +48,7 @@ def load_policy(path):
     return steps, minimum
 
 
-def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None):
+def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None, html_report=None):
     minimum = 1
     if policy_path is not None:
         required_steps, minimum = load_policy(policy_path)
@@ -89,10 +90,14 @@ def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None):
     }
     if policy_path is not None:
         report["minimum_valid_samples"] = minimum
-    if json_report is not None:
+    destinations = [path for path in (json_report, html_report) if path is not None]
+    if destinations:
         inputs = [snapshot_path] if policy_path is None else [snapshot_path, policy_path]
-        validate_destinations([json_report], inputs)
+        validate_destinations(destinations, inputs)
+    if json_report is not None:
         write_json(json_report, report)
+    if html_report is not None:
+        html_report.write_text(render_gate_html(report), encoding="utf-8", errors="xmlcharrefreplace")
 
     print(f"QC gate {'passed' if passed else 'failed'}.")
     print(f"Required steps: {', '.join(map(repr, selected))}.")
@@ -109,4 +114,6 @@ def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None):
               f"{format_evidence(item['evidence'])!r}")
     if json_report is not None:
         print(f"JSON report: {json_report}")
+    if html_report is not None:
+        print(f"HTML report: {html_report}")
     return int(not passed)
