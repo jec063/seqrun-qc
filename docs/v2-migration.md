@@ -31,3 +31,5 @@ A 1.x reader expects schema 1. While updating downstream readers, use `check --j
 ```
 
 For custom JSON readers, use `schema_version` to select the layout and check `kind` before reading `run` for schema 2. Keep your original snapshots until version 2 gives the expected results in your workflow. CI checks both directions with a separate installation of v1.2.0.
+
+Since 2.2, schema 2 snapshots can carry a top-level `label`. Migrating to schema 2 preserves an existing label. Downgrading to schema 1 keeps the run data and omits the label. Keep the schema 2 snapshot if you need the label later. When generating a new schema 1 snapshot for 1.x, omit `--run-label`.

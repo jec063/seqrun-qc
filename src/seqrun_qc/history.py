@@ -16,9 +16,11 @@ def history(paths, *, json_report=None, html_report=None, csv_report=None, fail_
     counts = dict(transitions=0, regressions=0, recoveries=0)
     intervals = []
     before = load_snapshot(paths[0])
+    labels = [before.label]
     for path in paths[1:]:
         after = load_snapshot(path)
-        interval = compare_snapshots(before, after)
+        labels.append(after.label)
+        interval = compare_snapshots(before.run, after.run)
         interval.pop("samples")
         interval.pop("schema_version")
         for key in counts:
@@ -32,6 +34,8 @@ def history(paths, *, json_report=None, html_report=None, csv_report=None, fail_
         "counts": counts,
         "intervals": intervals,
     }
+    if any(label is not None for label in labels):
+        result["run_labels"] = labels
     if json_report is not None:
         write_json(json_report, result)
     if html_report is not None:

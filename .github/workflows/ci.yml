@@ -106,7 +106,7 @@ jobs:
             check_exit=0
             seqrun-qc check demo/rerun/samples.csv "$demo_dir/$run" \
               --config demo/flat/steps.json --report "$demo_dir/$run.csv" \
-              --json-report "$demo_dir/$run.json" || check_exit=$?
+              --json-report "$demo_dir/$run.json" --run-label "$run" || check_exit=$?
             if [ "$check_exit" -ne "$expected_exit" ]; then
               echo "$run check exited $check_exit, expected $expected_exit" >&2
               exit 1
@@ -171,11 +171,13 @@ jobs:
           changes = {sample["sample_id"]: sample["steps"][0]["change"] for sample in result["samples"]}
           assert changes == {"recovers": "recovery", "regresses": "regression", "unchanged": "unchanged"}, changes
           assert result["counts"] == {"transitions": 2, "regressions": 1, "recoveries": 1}
+          assert result["run_labels"] == {"before": "before", "after": "after"}
           html = (root / "comparison.html").read_text(encoding="utf-8")
           for text in ("Run snapshot comparison", "recovers.filtered.bam.bai", "regresses.filtered.bam"):
               assert text in html, text
           history = json.loads((root / "history.json").read_text(encoding="utf-8"))
           assert history["counts"] == {"transitions": 3, "regressions": 1, "recoveries": 2}
+          assert history["run_labels"] == ["before", "after", "final"]
           assert history["intervals"][1]["transitions"] == [
               {"sample_id": "regresses", "step": "align", "before": "incomplete",
                "after": "complete", "change": "recovery"},
@@ -199,6 +201,7 @@ jobs:
           ready = json.loads((root / "gate-final.json").read_text(encoding="utf-8"))
           assert ready["passed"] is True and ready["valid_samples"] == 3 and ready["unmet_steps"] == []
           assert ready["required_steps"] == ["align"] and ready["minimum_valid_samples"] == 3
+          assert blocked["run_label"] == "after" and ready["run_label"] == "final"
           blocked_html = (root / "gate-after.html").read_text(encoding="utf-8")
           assert 'class="status failed">Failed' in blocked_html
           assert "absent [regresses.failed, regresses.filtered.bam]" in blocked_html
@@ -208,6 +211,7 @@ jobs:
           valid = json.loads((root / "valid.json").read_text(encoding="utf-8"))
           assert valid["valid_count"] == 3 and valid["invalid_count"] == 0
           assert [row["snapshot_schema_version"] for row in valid["results"]] == [1, 2, 1]
+          assert valid["results"][1]["run_label"] == "final"
           original = json.loads(Path("tests/fixtures/compatibility/v0.2.0-before.json").read_text(encoding="utf-8"))
           migrated = json.loads((root / "migrated.json").read_text(encoding="utf-8"))
           assert migrated["kind"] == "seqrun-qc.snapshot" and migrated["schema_version"] == 2

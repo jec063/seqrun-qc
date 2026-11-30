@@ -92,9 +92,48 @@ class ValidationTests(unittest.TestCase):
             ({"kind": "wrong"}, "snapshot kind must be"),
             ({"run": []}, "requires a run object"),
             ({"run": {**run, "schema_version": 1}}, "without a schema_version field"),
+            ({"label": None}, "run label must be"),
         ):
             document = {"schema_version": 2, "kind": "seqrun-qc.snapshot", "run": run, **fields}
             bad.write_text(json.dumps(document), encoding="utf-8")
             with self.subTest(fields=fields.keys()), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(main(["validate", str(bad)]), 2)
                 self.assertIn(message, err.getvalue())
+
+    def test_labeled_runs_appear_in_reports_without_affecting_evaluation(self):
+        run = json.loads(self.valid.read_text(encoding="utf-8"))
+        run.pop("schema_version")
+        labeled = self.root / "labeled.json"
+        label = "Demo <before>"
+        document = {"schema_version": 2, "kind": "seqrun-qc.snapshot", "run": run, "label": label}
+        labeled.write_text(json.dumps(document), encoding="utf-8")
+        html = self.root / "report.html"
+        for command, args, code in (
+            ("compare", [str(self.valid), str(labeled), "--fail-on-regression"], 0),
+            ("history", [str(self.valid), str(labeled), str(self.valid), "--fail-on-regression"], 0),
+            ("gate", [str(labeled), "--require-complete", "align"], 1),
+        ):
+            with self.subTest(command=command), redirect_stdout(io.StringIO()):
+                self.assertEqual(main([command, *args, "--json-report", str(self.report),
+                                       "--html-report", str(html)]), code)
+                report = json.loads(self.report.read_text(encoding="utf-8"))
+                expected = {"compare": {"before": None, "after": label},
+                            "history": [None, label, None], "gate": label}
+                key = "run_label" if command == "gate" else "run_labels"
+                self.assertEqual(report[key], expected[command])
+                rendered = html.read_text(encoding="utf-8")
+                self.assertIn("Demo &lt;before&gt;", rendered)
+                self.assertNotIn(label, rendered)
+
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["validate", str(labeled), "--json-report", str(self.report)]), 0)
+        result = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(result["results"][0]["run_label"], label)
+
+        with redirect_stdout(io.StringIO()) as terminal:
+            self.assertEqual(main(["migrate", str(labeled), "--json-report", str(self.report)]), 0)
+            self.assertEqual(json.loads(self.report.read_text(encoding="utf-8")), document)
+            self.assertEqual(main(["migrate", str(labeled), "--json-report", str(self.report),
+                                   "--snapshot-version", "1"]), 0)
+        self.assertIn("Schema 1 copy omits the run label.", terminal.getvalue())
+        self.assertEqual(json.loads(self.report.read_text(encoding="utf-8")), {"schema_version": 1, **run})

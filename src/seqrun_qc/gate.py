@@ -53,7 +53,7 @@ def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None, h
     if policy_path is not None:
         required_steps, minimum = load_policy(policy_path)
     snapshot = load_snapshot(snapshot_path)
-    configured = [step["name"] for step in snapshot["steps"]]
+    configured = [step["name"] for step in snapshot.run["steps"]]
     required = set(required_steps)
     unknown = sorted(required.difference(configured))
     if unknown:
@@ -65,7 +65,7 @@ def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None, h
     invalid_rows = []
     unmet_steps = []
     valid_samples = 0
-    for row in snapshot["rows"]:
+    for row in snapshot.run["rows"]:
         sample_id = row["sample_id"]
         if row["issues"]:
             invalid_rows.append({"row": row["row"], "sample_id": sample_id, "issues": row["issues"]})
@@ -90,6 +90,8 @@ def gate(snapshot_path, required_steps, *, policy_path=None, json_report=None, h
     }
     if policy_path is not None:
         report["minimum_valid_samples"] = minimum
+    if snapshot.label is not None:
+        report["run_label"] = snapshot.label
     destinations = [path for path in (json_report, html_report) if path is not None]
     if destinations:
         inputs = [snapshot_path] if policy_path is None else [snapshot_path, policy_path]

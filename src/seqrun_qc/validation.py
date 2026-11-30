@@ -9,8 +9,11 @@ from .snapshots import SCHEMA_VERSION, encode_snapshot, load_snapshot
 def migrate_snapshot(source, destination, version):
     snapshot = load_snapshot(source)
     validate_destinations([destination], [source])
-    write_json(destination, encode_snapshot(snapshot, version))
-    print(f"Snapshot schema {snapshot['schema_version']} -> {version}.")
+    label = None if version == 1 else snapshot.label
+    write_json(destination, encode_snapshot(snapshot.run, version, label=label))
+    print(f"Snapshot schema {snapshot.version} -> {version}.")
+    if snapshot.label is not None and label is None:
+        print("Schema 1 copy omits the run label.")
     print(f"JSON report: {destination}")
     return 0
 
@@ -25,10 +28,13 @@ def validate_snapshots(paths, *, json_report=None):
             failures += 1
             results.append({"path": str(path), "valid": False, "error": str(exc)})
         else:
-            results.append({
+            result = {
                 "path": str(path), "valid": True,
-                "snapshot_schema_version": snapshot["schema_version"],
-            })
+                "snapshot_schema_version": snapshot.version,
+            }
+            if snapshot.label is not None:
+                result["run_label"] = snapshot.label
+            results.append(result)
 
     success = len(results) - failures
     for result in results:

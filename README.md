@@ -13,7 +13,7 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.1.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.2.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -118,6 +118,8 @@ Run the tests after installation with `.venv/bin/python -m unittest discover -s 
 
 Pass `--json-report PATH` to `check` to save a snapshot alongside the CSV. Later, run `compare BEFORE.json AFTER.json` to compare the saved results even if the original files have moved. Reports require an existing parent directory. Output paths must be distinct from inputs and each other.
 
+Add `--run-label LABEL` when saving a schema 2 snapshot to name the run independently of its filename. Labels must be nonblank printable text. They appear in the HTML and JSON from `compare`, `history`, and `gate`, and in the JSON from `validate`. Labels do not affect sample matching or the gate result.
+
 ### Rerun quick start
 
 Run this from the repository root after installing. Each check exits with code `1` because each snapshot has one incomplete step.
@@ -126,9 +128,9 @@ Run this from the repository root after installing. Each check exits with code `
 reports=$(mktemp -d)
 qc=.venv/bin/seqrun-qc
 "$qc" check demo/rerun/samples.csv demo/rerun/before --config demo/flat/steps.json \
-  --report "$reports/before.csv" --json-report "$reports/before.json" || test "$?" -eq 1
+  --report "$reports/before.csv" --json-report "$reports/before.json" --run-label 'Before rerun' || test "$?" -eq 1
 "$qc" check demo/rerun/samples.csv demo/rerun/after --config demo/flat/steps.json \
-  --report "$reports/after.csv" --json-report "$reports/after.json" || test "$?" -eq 1
+  --report "$reports/after.csv" --json-report "$reports/after.json" --run-label 'After rerun' || test "$?" -eq 1
 "$qc" compare "$reports/before.json" "$reports/after.json" \
   --json-report "$reports/comparison.json" --html-report "$reports/comparison.html" \
   --csv-report "$reports/comparison.csv"
@@ -152,6 +154,8 @@ To make a regression fail a script, add `--fail-on-regression`. This demo exits 
 ### Snapshot JSON schemas
 
 Seqrun-qc 2.0 writes schema 2 by default. It places the run data under a `run` object and adds `kind: "seqrun-qc.snapshot"` alongside `schema_version: 2`. Schema 1 places the same run data at the root with `schema_version: 1`. Use `--snapshot-version 1` to keep writing snapshots for 1.x readers.
+
+Schema 2 stores an optional run label in the top-level `label` field. When at least one snapshot has a label, comparison JSON includes a `run_labels` object with `before` and `after` keys. History JSON includes a `run_labels` array in run order. Unlabeled entries are `null`. Gate and validation JSON use `run_label` when a label is present.
 
 | Field | Contents |
 | --- | --- |
@@ -185,7 +189,7 @@ After the [rerun quick start](#rerun-quick-start), capture the final demo run an
 
 ```sh
 "$qc" check demo/rerun/samples.csv demo/rerun/final --config demo/flat/steps.json \
-  --report "$reports/final.csv" --json-report "$reports/final.json"
+  --report "$reports/final.csv" --json-report "$reports/final.json" --run-label 'Final rerun'
 "$qc" history "$reports/before.json" "$reports/after.json" "$reports/final.json" \
   --json-report "$reports/history.json" --html-report "$reports/history.html" \
   --csv-report "$reports/history.csv"

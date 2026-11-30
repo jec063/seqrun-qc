@@ -258,15 +258,19 @@ def write_csv(report, snapshot):
 
 
 def check(sheet, output_dir, report, steps=DEFAULT_STEPS, *, json_report=None, config=None,
-          snapshot_version=SNAPSHOT_VERSION):
+          snapshot_version=SNAPSHOT_VERSION, run_label=None):
+    if run_label is not None and json_report is None:
+        raise ValueError("--run-label requires --json-report")
     snapshot, inputs = collect_snapshot(sheet, output_dir, steps)
     if config is not None:
         inputs.add(config)
     destinations = [report] if json_report is None else [report, json_report]
+    if json_report is not None:
+        document = encode_snapshot(snapshot, snapshot_version, label=run_label)
     validate_destinations(destinations, inputs)
     write_csv(report, snapshot)
     if json_report is not None:
-        write_json(json_report, encode_snapshot(snapshot, snapshot_version))
+        write_json(json_report, document)
 
     rows = snapshot["rows"]
     invalid = [row for row in rows if row["issues"]]
@@ -289,6 +293,7 @@ def main(argv=None):
     command.add_argument("output_dir", type=Path, help="existing pipeline output directory")
     command.add_argument("--report", type=Path, default=Path("seqrun-qc-status.csv"))
     command.add_argument("--json-report", type=Path, help="write a JSON run snapshot")
+    command.add_argument("--run-label", metavar="LABEL", help="label the schema 2 JSON snapshot")
     command.add_argument(
         "--snapshot-version", type=int, choices=SNAPSHOT_VERSIONS, default=SNAPSHOT_VERSION,
         help="schema version for the JSON snapshot (default: 2)",
@@ -359,6 +364,7 @@ def main(argv=None):
         return check(
             args.sample_sheet, args.output_dir, args.report, steps,
             json_report=args.json_report, config=args.config, snapshot_version=args.snapshot_version,
+            run_label=args.run_label,
         )
     except (OSError, ValueError, RuntimeError, csv.Error) as exc:
         print(f"seqrun-qc: {exc}", file=sys.stderr)
