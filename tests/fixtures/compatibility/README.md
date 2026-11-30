@@ -16,3 +16,5 @@ for run in before after; do
     --json-report "v0.2.0-$run.json" || test "$?" -eq 1
 done
 ```
+
+The gate compatibility test also uses `demo/rerun/gate-policy.json`, which is unchanged from v0.6.0.
