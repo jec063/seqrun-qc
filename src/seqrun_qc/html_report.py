@@ -1,4 +1,4 @@
-"""Render an offline comparison report with escaped snapshot values."""
+"""Render offline reports with escaped snapshot values."""
 
 from html import escape
 
@@ -28,7 +28,43 @@ tbody tr:last-child > * { border-bottom: 0; }
 .evidence { display: block; margin-top: .3rem; color: #3b4960; }
 .changes { display: grid; grid-template-columns: minmax(9rem, max-content) 1fr; gap: .35rem 1rem; }
 .changes dd { margin: 0; overflow-wrap: anywhere; }
+.interval { margin-top: 1rem; padding: .8rem 1rem; background: white;
+            border: 1px solid #d6deea; border-radius: .5rem; }
+.interval summary { cursor: pointer; font-weight: 650; }
+.interval table { min-width: 34rem; }
+.runs th:first-child { min-width: 13rem; }
 """
+
+
+def render_page(title, heading, contents):
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(title)}</title>
+<style>{STYLE}</style>
+</head>
+<body><main>
+<h1>{escape(heading)}</h1>
+{contents}
+</main></body>
+</html>
+"""
+
+
+def render_counts(counts):
+    return f"""<div class="summary">
+<p><strong>{counts['transitions']}</strong>Status transitions</p>
+<p><strong>{counts['regressions']}</strong>Regressions</p>
+<p><strong>{counts['recoveries']}</strong>Recoveries</p>
+</div>"""
+
+
+def badge(value):
+    escaped = escape(value)
+    label = escaped.replace("_", " ").capitalize()
+    return f'<strong class="status {escaped}">{label}</strong>'
 
 
 def cell_result(result):
@@ -39,10 +75,7 @@ def cell_result(result):
     return f'<strong class="status {status}">{status}</strong><span class="evidence">{evidence}</span>'
 
 
-def render_html(comparison):
-    counts = comparison["counts"]
-    validation = comparison["validation"]
-    totals = comparison["status_totals"]
+def render_changes(comparison, *, omit_empty=False):
     changed = [item["step"] for item in comparison["changed_definitions"]]
     changes = []
     for label, names in (
@@ -52,7 +85,14 @@ def render_html(comparison):
         ("Removed steps", comparison["removed_steps"]),
         ("Changed step definitions", changed),
     ):
-        changes.append(f"<dt>{label}</dt><dd>{', '.join(map(escape, names)) or 'None'}</dd>")
+        if names or not omit_empty:
+            changes.append(f"<dt>{label}</dt><dd>{', '.join(map(escape, names)) or 'None'}</dd>")
+    return f'<dl class="changes">{"".join(changes)}</dl>' if changes else ""
+
+
+def render_html(comparison):
+    validation = comparison["validation"]
+    totals = comparison["status_totals"]
 
     headers = ("Sample rows", "Rows with issues", "Validation issues", *STATUSES)
     count_rows = []
@@ -67,43 +107,72 @@ def render_html(comparison):
         sample_id = escape(sample["sample_id"])
         for step in sample["steps"]:
             name = escape(step["step"])
-            change = escape(step["change"])
-            label = change.replace("_", " ").capitalize()
             sample_rows.append(
                 f'<tr><th scope="row">{sample_id}</th><td>{name}</td>'
                 f'<td>{cell_result(step["before"])}</td><td>{cell_result(step["after"])}</td>'
-                f'<td><strong class="status {change}">{label}</strong></td></tr>'
+                f'<td>{badge(step["change"])}</td></tr>'
             )
 
     sample_header = ("Sample", "Step", "Before", "After", "Change")
     sample_body = "".join(sample_rows) or '<tr><td colspan="5">No valid samples to compare.</td></tr>'
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>seqrun-qc run comparison</title>
-<style>{STYLE}</style>
-</head>
-<body><main>
-<h1>Run snapshot comparison</h1>
-<div class="summary">
-<p><strong>{counts['transitions']}</strong>Status transitions</p>
-<p><strong>{counts['regressions']}</strong>Regressions</p>
-<p><strong>{counts['recoveries']}</strong>Recoveries</p>
-</div>
+    contents = f"""{render_counts(comparison["counts"])}
 <h2>Run counts</h2>
 <div class="table-wrap"><table>
 <thead><tr><th scope="col">Snapshot</th>{''.join(f'<th scope="col">{label.title()}</th>' for label in headers)}</tr></thead>
 <tbody>{''.join(count_rows)}</tbody>
 </table></div>
 <h2>Sample and configuration changes</h2>
-<dl class="changes">{''.join(changes)}</dl>
+{render_changes(comparison)}
 <h2>Sample results</h2>
 <div class="table-wrap"><table class="samples">
 <thead><tr>{''.join(f'<th scope="col">{label}</th>' for label in sample_header)}</tr></thead>
 <tbody>{sample_body}</tbody>
 </table></div>
-</main></body>
-</html>
 """
+    return render_page("seqrun-qc run comparison", "Run snapshot comparison", contents)
+
+
+def render_history_interval(index, interval):
+    rows = []
+    for item in interval["transitions"]:
+        rows.append(
+            f'<tr><th scope="row">{escape(item["sample_id"])}</th><td>{escape(item["step"])}</td>'
+            f'<td>{badge(item["before"])}</td><td>{badge(item["after"])}</td>'
+            f'<td>{badge(item["change"])}</td></tr>'
+        )
+    body = "".join(rows) or '<tr><td colspan="5">No status transitions.</td></tr>'
+    return f"""<details open class="interval">
+<summary>Run {index} → Run {index + 1}</summary>
+{render_changes(interval, omit_empty=True)}
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Sample</th><th scope="col">Step</th><th scope="col">Before</th>
+<th scope="col">After</th><th scope="col">Change</th></tr></thead>
+<tbody>{body}</tbody>
+</table></div>
+</details>"""
+
+
+def render_history_html(history):
+    intervals = history["intervals"]
+    run_rows = []
+    for index, path in enumerate(history["snapshots"]):
+        interval, side = (intervals[index - 1], "after") if index else (intervals[0], "before")
+        totals = interval["status_totals"][side]
+        validation = interval["validation"][side]
+        values = [validation["rows"], validation["rows_with_issues"], validation["issues"]]
+        values.extend(totals[status] for status in STATUSES)
+        cells = "".join(f"<td>{value}</td>" for value in values)
+        run_rows.append(f'<tr><th scope="row">Run {index + 1}<br>{escape(path)}</th>{cells}</tr>')
+
+    contents = f"""{render_counts(history["counts"])}
+<h2>Snapshots in run order</h2>
+<div class="table-wrap"><table class="runs">
+<thead><tr><th scope="col">Snapshot</th><th scope="col">Sample rows</th>
+<th scope="col">Rows with issues</th><th scope="col">Validation issues</th>
+{''.join(f'<th scope="col">{status.title()}</th>' for status in STATUSES)}</tr></thead>
+<tbody>{''.join(run_rows)}</tbody>
+</table></div>
+<h2>Changes between runs</h2>
+{"".join(render_history_interval(index, interval) for index, interval in enumerate(intervals, start=1))}
+"""
+    return render_page("seqrun-qc run history", "Run snapshot history", contents)

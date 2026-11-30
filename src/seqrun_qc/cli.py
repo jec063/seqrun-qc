@@ -299,6 +299,7 @@ def main(argv=None):
     history_command = commands.add_parser("history", help="compare consecutive saved snapshots")
     history_command.add_argument("snapshots", metavar="SNAPSHOT", type=Path, nargs="+")
     history_command.add_argument("--json-report", type=Path, help="write run history as JSON")
+    history_command.add_argument("--html-report", type=Path, help="write a standalone HTML history report")
     history_command.add_argument(
         "--fail-on-regression", action="store_true", help="exit 1 if any interval has a regression"
     )
@@ -306,7 +307,8 @@ def main(argv=None):
     try:
         if args.command == "history":
             return history(
-                args.snapshots, json_report=args.json_report, fail_on_regression=args.fail_on_regression
+                args.snapshots, json_report=args.json_report, html_report=args.html_report,
+                fail_on_regression=args.fail_on_regression,
             )
         if args.command == "compare":
             return compare(

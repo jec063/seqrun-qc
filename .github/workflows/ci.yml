@@ -126,7 +126,8 @@ jobs:
 
           history_exit=0
           seqrun-qc history "$demo_dir/before.json" "$demo_dir/after.json" "$demo_dir/final.json" \
-            --json-report "$demo_dir/history.json" --fail-on-regression || history_exit=$?
+            --json-report "$demo_dir/history.json" --html-report "$demo_dir/history.html" \
+            --fail-on-regression || history_exit=$?
           if [ "$history_exit" -ne 1 ]; then
             echo "History exited $history_exit, expected 1" >&2
             exit 1
@@ -151,4 +152,7 @@ jobs:
               {"sample_id": "regresses", "step": "align", "before": "incomplete",
                "after": "complete", "change": "recovery"},
           ]
+          history_html = (root / "history.html").read_text(encoding="utf-8")
+          for text in ("Run snapshot history", "Run 1 → Run 2", "Run 2 → Run 3", "Regression", "Recovery"):
+              assert text in history_html, text
           PYTHON

@@ -175,9 +175,12 @@ After the [rerun quick start](#rerun-quick-start), capture the final demo run an
 "$qc" check demo/rerun/samples.csv demo/rerun/final --config demo/flat/steps.json \
   --report "$reports/final.csv" --json-report "$reports/final.json"
 "$qc" history "$reports/before.json" "$reports/after.json" "$reports/final.json" \
-  --json-report "$reports/history.json"
+  --json-report "$reports/history.json" --html-report "$reports/history.html"
+printf 'Open %s/history.html in your browser\n' "$reports"
 ```
 
-The demo reports three transitions across two intervals, with one regression and two recoveries. The JSON includes a schema version, ordered snapshot paths, aggregate counts, and ordered interval summaries with transitions, validation counts, and sample and step changes.
+The demo reports three transitions across two intervals, with one regression and two recoveries. The standalone HTML report shows status totals and validation counts for each snapshot. Expand or collapse an interval to inspect its transitions and sample, step, and definition changes. The report works offline.
+
+The JSON includes a schema version, ordered snapshot paths, aggregate counts, and ordered interval summaries with transitions, validation counts, and sample and step changes.
 
 `history` exits `0` after a successful comparison. With `--fail-on-regression`, it writes the requested report and exits `1` if any interval had a regression.
