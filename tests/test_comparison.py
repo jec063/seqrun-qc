@@ -1,4 +1,5 @@
 import copy
+import csv
 import io
 import json
 import tempfile
@@ -66,6 +67,7 @@ class ComparisonTests(unittest.TestCase):
         self.after = self.root / "after.json"
         self.report = self.root / "report.json"
         self.html = self.root / "report.html"
+        self.csv = self.root / "report.csv"
         self.args = ["compare", str(self.before), str(self.after)]
 
     def write_snapshots(self, before, after):
@@ -135,6 +137,33 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(json.loads(self.report.read_text(encoding="utf-8"))["counts"]["regressions"], 1)
         self.assertIn("Regression", self.html.read_text(encoding="utf-8"))
 
+    def test_compare_csv_writes_transitions_and_keeps_formula_like_ids_as_text(self):
+        old = snapshot([definition("＠align")], {"=1+1": ("complete",)})
+        new = snapshot([definition("＠align")], {"=1+1": ("incomplete",)})
+        self.write_snapshots(old, new)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([*self.args, "--csv-report", str(self.csv),
+                                   "--fail-on-regression"]), 1)
+        with self.csv.open(newline="", encoding="utf-8") as handle:
+            self.assertEqual(list(csv.DictReader(handle)), [{
+                "interval": "1", "before_snapshot": str(self.before), "after_snapshot": str(self.after),
+                "sample_id": "'=1+1", "step": "'＠align", "before": "complete",
+                "after": "incomplete", "change": "regression",
+            }])
+
+    def test_csv_is_header_only_for_definition_changes(self):
+        old = snapshot([definition("align")], {"sample": ("complete",)})
+        new = snapshot([definition("align", "changed.bam")], {"sample": ("incomplete",)})
+        self.write_snapshots(old, new)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([*self.args, "--csv-report", str(self.csv),
+                                   "--fail-on-regression"]), 0)
+        with self.csv.open(newline="", encoding="utf-8") as handle:
+            self.assertEqual(list(csv.reader(handle)), [[
+                "interval", "before_snapshot", "after_snapshot", "sample_id",
+                "step", "before", "after", "change",
+            ]])
+
     def test_history_keeps_regressions_that_recover_in_a_later_snapshot(self):
         final = self.root / "final & evidence.json"
         sample = '<img src=x onerror="alert(1)">'
@@ -143,7 +172,8 @@ class ComparisonTests(unittest.TestCase):
         self.write_snapshots(original, interrupted)
         final.write_text(json.dumps(original), encoding="utf-8")
         args = ["history", str(self.before), str(self.after), str(final),
-                "--json-report", str(self.report), "--html-report", str(self.html)]
+                "--json-report", str(self.report), "--html-report", str(self.html),
+                "--csv-report", str(self.csv)]
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(args), 0)
             self.assertEqual(main([*args, "--fail-on-regression"]), 1)
@@ -165,6 +195,13 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("final &amp; evidence.json", html)
         self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", html)
         self.assertNotIn(sample, html)
+        with self.csv.open(newline="", encoding="utf-8") as handle:
+            self.assertEqual(
+                [(row["interval"], row["before_snapshot"], row["after_snapshot"], row["change"])
+                 for row in csv.DictReader(handle)],
+                [("1", str(self.before), str(self.after), "regression"),
+                 ("2", str(self.after), str(final), "recovery")],
+            )
 
     def test_history_errors_leave_report_untouched(self):
         original = snapshot([definition("align")], {"sample": ("complete",)})
@@ -255,6 +292,10 @@ class ComparisonTests(unittest.TestCase):
                                        "--html-report", str(target)]), 2)
                 self.assertFalse(self.report.exists())
                 self.assertEqual(self.before.read_bytes(), original)
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(main([*self.args, "--json-report", str(self.report),
+                                   "--csv-report", str(self.report)]), 2)
+        self.assertFalse(self.report.exists())
 
     def test_html_escapes_untrusted_snapshot_values(self):
         sample = '<script>alert("sample")</script>'

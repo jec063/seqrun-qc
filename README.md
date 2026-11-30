@@ -11,7 +11,7 @@
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v1.0.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v1.1.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -128,7 +128,8 @@ qc=.venv/bin/seqrun-qc
 "$qc" check demo/rerun/samples.csv demo/rerun/after --config demo/flat/steps.json \
   --report "$reports/after.csv" --json-report "$reports/after.json" || test "$?" -eq 1
 "$qc" compare "$reports/before.json" "$reports/after.json" \
-  --json-report "$reports/comparison.json" --html-report "$reports/comparison.html"
+  --json-report "$reports/comparison.json" --html-report "$reports/comparison.html" \
+  --csv-report "$reports/comparison.csv"
 printf 'Open %s/comparison.html in your browser\n' "$reports"
 ```
 
@@ -165,6 +166,8 @@ Comparison matches valid rows by exact sample ID and steps by exact name. A samp
 
 The comparison JSON also has `schema_version: 1`. It includes `validation` and `status_totals` for both sides, lists of added and removed samples and steps, `changed_definitions`, `transitions`, and summary `counts`. Its `samples` array carries per-step results with before and after evidence, using `null` when a result exists on only one side.
 
+Use `--csv-report` with `compare` or `history` to export status transitions for spreadsheets. The columns are `interval,before_snapshot,after_snapshot,sample_id,step,before,after,change`. Intervals are numbered from 1. Unchanged statuses and changes to step definitions stay out of the transition list. With no transitions, the CSV contains just the header. Formula-like cells are prefixed with an apostrophe. JSON retains the original values.
+
 | Command | Exit code | Meaning |
 | --- | --- | --- |
 | `check` | `0` | Every row validates and all checked steps are complete. |
@@ -183,7 +186,8 @@ After the [rerun quick start](#rerun-quick-start), capture the final demo run an
 "$qc" check demo/rerun/samples.csv demo/rerun/final --config demo/flat/steps.json \
   --report "$reports/final.csv" --json-report "$reports/final.json"
 "$qc" history "$reports/before.json" "$reports/after.json" "$reports/final.json" \
-  --json-report "$reports/history.json" --html-report "$reports/history.html"
+  --json-report "$reports/history.json" --html-report "$reports/history.html" \
+  --csv-report "$reports/history.csv"
 printf 'Open %s/history.html in your browser\n' "$reports"
 ```
 
