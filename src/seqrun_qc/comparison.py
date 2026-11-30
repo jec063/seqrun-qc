@@ -2,6 +2,7 @@
 
 from .html_report import render_html
 from .reports import validate_destinations, write_json, write_transition_csv
+from .sample_selection import require_found_samples, select_run
 from .snapshots import DEFINITION_FIELDS, SCHEMA_VERSION, STATUSES, load_snapshot
 
 
@@ -87,6 +88,8 @@ def compare_snapshots(before, after):
 
 
 def print_summary(comparison):
+    if "sample_filter" in comparison:
+        print("Sample filter: " + ", ".join(map(repr, comparison["sample_filter"])))
     counts = comparison["counts"]
     print(
         f"{counts['transitions']} status transitions, "
@@ -108,9 +111,16 @@ def print_summary(comparison):
 
 
 def compare(before, after, *, json_report=None, html_report=None, csv_report=None,
-            fail_on_regression=False):
+            fail_on_regression=False, sample_ids=()):
     old, new = load_snapshot(before), load_snapshot(after)
-    result = compare_snapshots(old.run, new.run)
+    selected = set(sample_ids)
+    old_run, new_run = select_run(old.run, selected), select_run(new.run, selected)
+    if selected:
+        found = (row["sample_id"] for run in (old_run, new_run) for row in run["rows"])
+        require_found_samples(selected, found)
+    result = compare_snapshots(old_run, new_run)
+    if selected:
+        result["sample_filter"] = sorted(selected)
     if old.label is not None or new.label is not None:
         result["run_labels"] = {"before": old.label, "after": new.label}
     destinations = [path for path in (json_report, html_report, csv_report) if path is not None]

@@ -13,7 +13,7 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.4.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.5.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -193,6 +193,14 @@ Comparison matches valid rows by exact sample ID and steps by exact name. A samp
 The comparison JSON also has `schema_version: 1`. It includes `validation` and `status_totals` for both sides, lists of added and removed samples and steps, `changed_definitions`, `transitions`, and summary `counts`. Its `samples` array carries per-step results with before and after evidence, using `null` when a result exists on only one side.
 
 Use `--csv-report` with `compare` or `history` to export status transitions for spreadsheets. The columns are `interval,before_snapshot,after_snapshot,sample_id,step,before,after,change`. Intervals are numbered from 1. Unchanged statuses and changes to step definitions stay out of the transition list. With no transitions, the CSV contains just the header. Formula-like cells are prefixed with an apostrophe. JSON retains the original values.
+
+Repeat `--sample-id ID` with `compare` or `history` to select exact sample IDs. The filter applies to sample changes, status counts, validation counts, and regression exit codes. Changes to step definitions still describe the run configuration. An ID may be absent in some snapshots. If it is absent from all supplied snapshots, the command exits `2`. JSON and HTML reports identify the active filter.
+
+```sh
+"$qc" compare "$reports/before.json" "$reports/after.json" --sample-id recovers --fail-on-regression
+```
+
+This exits `0` because the selected sample recovered. Omit `--sample-id` to check regressions across the full run.
 
 | Command | Exit code | Meaning |
 | --- | --- | --- |

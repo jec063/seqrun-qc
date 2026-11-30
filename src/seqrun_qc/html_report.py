@@ -61,6 +61,13 @@ def render_counts(counts):
 </div>"""
 
 
+def render_sample_filter(report):
+    if "sample_filter" not in report:
+        return ""
+    names = ", ".join(f"<code>{escape(name)}</code>" for name in report["sample_filter"])
+    return f"<p>Sample filter {names}</p>"
+
+
 def badge(value):
     escaped = escape(value)
     label = escaped.replace("_", " ").capitalize()
@@ -119,7 +126,7 @@ def render_html(comparison):
 
     sample_header = ("Sample", "Step", "Before", "After", "Change")
     sample_body = "".join(sample_rows) or '<tr><td colspan="5">No valid samples to compare.</td></tr>'
-    contents = f"""{render_counts(comparison["counts"])}
+    contents = f"""{render_sample_filter(comparison)}{render_counts(comparison["counts"])}
 <h2>Run counts</h2>
 <div class="table-wrap"><table>
 <thead><tr><th scope="col">Snapshot</th>{''.join(f'<th scope="col">{label.title()}</th>' for label in headers)}</tr></thead>
@@ -172,7 +179,7 @@ def render_history_html(history):
             heading += f"<br>{escape(labels[index])}"
         run_rows.append(f'<tr><th scope="row">{heading}<br>{escape(path)}</th>{cells}</tr>')
 
-    contents = f"""{render_counts(history["counts"])}
+    contents = f"""{render_sample_filter(history)}{render_counts(history["counts"])}
 <h2>Snapshots in run order</h2>
 <div class="table-wrap"><table class="runs">
 <thead><tr><th scope="col">Snapshot</th><th scope="col">Sample rows</th>

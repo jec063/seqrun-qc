@@ -307,6 +307,8 @@ def main(argv=None):
     compare_command.add_argument("--json-report", type=Path, help="write comparison results as JSON")
     compare_command.add_argument("--html-report", type=Path, help="write a standalone HTML report")
     compare_command.add_argument("--csv-report", type=Path, help="write status transitions as CSV")
+    compare_command.add_argument("--sample-id", metavar="ID", action="append", default=[],
+                                 help="compare an exact sample ID (repeat for multiple samples)")
     compare_command.add_argument(
         "--fail-on-regression", action="store_true", help="exit 1 if a complete step regressed"
     )
@@ -315,6 +317,8 @@ def main(argv=None):
     history_command.add_argument("--json-report", type=Path, help="write run history as JSON")
     history_command.add_argument("--html-report", type=Path, help="write a standalone HTML history report")
     history_command.add_argument("--csv-report", type=Path, help="write status transitions as CSV")
+    history_command.add_argument("--sample-id", metavar="ID", action="append", default=[],
+                                 help="track an exact sample ID (repeat for multiple samples)")
     history_command.add_argument(
         "--fail-on-regression", action="store_true", help="exit 1 if any interval has a regression"
     )
@@ -372,12 +376,14 @@ def main(argv=None):
             return history(
                 args.snapshots, json_report=args.json_report, html_report=args.html_report,
                 csv_report=args.csv_report, fail_on_regression=args.fail_on_regression,
+                sample_ids=args.sample_id,
             )
         if args.command == "compare":
             return compare(
                 args.before, args.after, json_report=args.json_report,
                 html_report=args.html_report, csv_report=args.csv_report,
                 fail_on_regression=args.fail_on_regression,
+                sample_ids=args.sample_id,
             )
         steps = DEFAULT_STEPS
         if args.config is not None:
