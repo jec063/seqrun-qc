@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "steps": [
+    {
+      "name": "align",
+      "outputs": [
+        "{sample_id}.filtered.bam",
+        "{sample_id}.filtered.bam.bai"
+      ],
+      "directory": ".",
+      "done_marker": "{sample_id}.done",
+      "failed_marker": "{sample_id}.failed"
+    }
+  ],
+  "status_totals": {
+    "complete": 2,
+    "failed": 0,
+    "incomplete": 1,
+    "pending": 0
+  },
+  "rows": [
+    {
+      "sample_id": "recovers",
+      "read1": "../reads/R1.fastq",
+      "read2": "../reads/R2.fastq",
+      "row": 2,
+      "issues": [],
+      "steps": {
+        "align": {
+          "status": "incomplete",
+          "evidence": {
+            "directory": "demo/rerun/before",
+            "present": [
+              "recovers.done",
+              "recovers.filtered.bam"
+            ],
+            "absent": [
+              "recovers.failed",
+              "recovers.filtered.bam.bai"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "regresses",
+      "read1": "../reads/R1.fastq",
+      "read2": "../reads/R2.fastq",
+      "row": 3,
+      "issues": [],
+      "steps": {
+        "align": {
+          "status": "complete",
+          "evidence": {
+            "directory": "demo/rerun/before",
+            "present": [
+              "regresses.done",
+              "regresses.filtered.bam",
+              "regresses.filtered.bam.bai"
+            ],
+            "absent": [
+              "regresses.failed"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "unchanged",
+      "read1": "../reads/R1.fastq",
+      "read2": "../reads/R2.fastq",
+      "row": 4,
+      "issues": [],
+      "steps": {
+        "align": {
+          "status": "complete",
+          "evidence": {
+            "directory": "demo/rerun/before",
+            "present": [
+              "unchanged.done",
+              "unchanged.filtered.bam",
+              "unchanged.filtered.bam.bai"
+            ],
+            "absent": [
+              "unchanged.failed"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

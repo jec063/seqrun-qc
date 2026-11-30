@@ -1,0 +1,2 @@
+row,sample_id,read1,read2,issues,align_status,align_evidence,qc_status,qc_evidence
+2,example,../reads/R1.fastq,../reads/R2.fastq,,complete,"demo/custom/output/example/align: present [done.marker, aligned.bam, aligned.bam.bai]; absent [failed.txt]",complete,"demo/custom/output/example/qc: present [done.marker, metrics.tsv]; absent [failed.txt]"
