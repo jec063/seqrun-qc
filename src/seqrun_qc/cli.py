@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path, PureWindowsPath
 
 from .comparison import compare
+from .gate import gate
 from .history import history
 from .pipeline import expand_template, step_status, validate_placeholders
 from .reports import format_evidence, validate_destinations, write_json
@@ -303,8 +304,17 @@ def main(argv=None):
     history_command.add_argument(
         "--fail-on-regression", action="store_true", help="exit 1 if any interval has a regression"
     )
+    gate_command = commands.add_parser("gate", help="require selected steps to be complete")
+    gate_command.add_argument("snapshot", type=Path)
+    gate_command.add_argument(
+        "--require-complete", metavar="STEP", action="append", required=True,
+        help="require this step for every valid sample (repeat for multiple steps)",
+    )
+    gate_command.add_argument("--json-report", type=Path, help="write the gate result as JSON")
     args = parser.parse_args(argv)
     try:
+        if args.command == "gate":
+            return gate(args.snapshot, args.require_complete, json_report=args.json_report)
         if args.command == "history":
             return history(
                 args.snapshots, json_report=args.json_report, html_report=args.html_report,

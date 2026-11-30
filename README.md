@@ -184,3 +184,20 @@ The demo reports three transitions across two intervals, with one regression and
 The JSON includes a schema version, ordered snapshot paths, aggregate counts, and ordered interval summaries with transitions, validation counts, and sample and step changes.
 
 `history` exits `0` after a successful comparison. With `--fail-on-regression`, it writes the requested report and exits `1` if any interval had a regression.
+
+### Require selected steps for a CI gate
+
+Use `gate` on a saved snapshot to require specific steps. Every valid sample must have those steps complete. Repeat `--require-complete STEP` for multiple steps. Any sample-sheet validation issues or an empty run fail the gate. Steps outside the selected list do not affect the result. The command validates the saved evidence and works offline.
+
+After the rerun and history demos, try the gate on the second and final snapshots:
+
+```sh
+"$qc" gate "$reports/after.json" --require-complete align \
+  --json-report "$reports/gate-after.json" || test "$?" -eq 1
+"$qc" gate "$reports/final.json" --require-complete align \
+  --json-report "$reports/gate-final.json"
+```
+
+The second snapshot exits `1` because the `regresses` sample is missing its BAM. The final snapshot exits `0` because all three samples have completed alignment. Exit `2` indicates an invalid argument, snapshot, or report destination. Unknown step names are errors.
+
+The optional JSON report includes the gate result (`passed`), selected steps, valid sample count, invalid rows, and unmet required steps with their saved evidence. The report is written on either a pass or a gate failure.
