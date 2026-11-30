@@ -133,6 +133,16 @@ jobs:
             exit 1
           fi
 
+          gate_exit=0
+          seqrun-qc gate "$demo_dir/after.json" --require-complete align \
+            --json-report "$demo_dir/gate-after.json" || gate_exit=$?
+          if [ "$gate_exit" -ne 1 ]; then
+            echo "QC gate exited $gate_exit for an incomplete run, expected 1" >&2
+            exit 1
+          fi
+          seqrun-qc gate "$demo_dir/final.json" --require-complete align \
+            --json-report "$demo_dir/gate-final.json"
+
           python - "$demo_dir" <<'PYTHON'
           import json
           import sys
@@ -155,4 +165,11 @@ jobs:
           history_html = (root / "history.html").read_text(encoding="utf-8")
           for text in ("Run snapshot history", "Run 1 → Run 2", "Run 2 → Run 3", "Regression", "Recovery"):
               assert text in history_html, text
+          blocked = json.loads((root / "gate-after.json").read_text(encoding="utf-8"))
+          assert blocked["passed"] is False and blocked["invalid_rows"] == []
+          (unmet,) = blocked["unmet_steps"]
+          assert (unmet["sample_id"], unmet["step"], unmet["status"]) == ("regresses", "align", "incomplete")
+          assert "regresses.filtered.bam" in unmet["evidence"]["absent"]
+          ready = json.loads((root / "gate-final.json").read_text(encoding="utf-8"))
+          assert ready["passed"] is True and ready["valid_samples"] == 3 and ready["unmet_steps"] == []
           PYTHON
