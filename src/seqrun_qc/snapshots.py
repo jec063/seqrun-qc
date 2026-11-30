@@ -6,6 +6,9 @@ from collections import Counter
 from .pipeline import expand_template, step_status, validate_placeholders
 
 SCHEMA_VERSION = 1
+SNAPSHOT_VERSION = 2
+SNAPSHOT_VERSIONS = (1, 2)
+SNAPSHOT_KIND = "seqrun-qc.snapshot"
 STATUSES = ("complete", "failed", "incomplete", "pending")
 DEFINITION_FIELDS = ("name", "directory", "done_marker", "failed_marker", "outputs")
 
@@ -46,13 +49,7 @@ def validate_step_result(sample_id, definition, result, label):
                          f"(expected {status!r})")
 
 
-def validate_snapshot(snapshot):
-    if not isinstance(snapshot, dict):
-        raise ValueError("expected a JSON object")
-    version = snapshot.get("schema_version")
-    if type(version) is not int or version != SCHEMA_VERSION:
-        raise ValueError(f"unsupported schema version {version!r}; expected {SCHEMA_VERSION}")
-
+def validate_run(snapshot):
     steps = snapshot.get("steps")
     if not isinstance(steps, list) or not steps:
         raise ValueError("steps must be a nonempty list")
@@ -121,11 +118,38 @@ def validate_snapshot(snapshot):
         raise ValueError("status totals do not match the step results")
 
 
+def decode_snapshot(document):
+    if not isinstance(document, dict):
+        raise ValueError("expected a JSON object")
+    version = document.get("schema_version")
+    if type(version) is not int or version not in SNAPSHOT_VERSIONS:
+        raise ValueError(f"unsupported schema version {version!r}; expected 1 or 2")
+    if version == 1:
+        return document
+
+    if document.get("kind") != SNAPSHOT_KIND:
+        raise ValueError(f"schema 2 snapshot kind must be {SNAPSHOT_KIND!r}")
+    run = document.get("run")
+    if not isinstance(run, dict) or "schema_version" in run:
+        raise ValueError("schema 2 snapshot requires a run object without a schema_version field")
+    return {"schema_version": version, **run}
+
+
+def encode_snapshot(snapshot, version):
+    run = {key: value for key, value in snapshot.items() if key != "schema_version"}
+    if version == 1:
+        return {"schema_version": 1, **run}
+    if version == SNAPSHOT_VERSION:
+        return {"schema_version": version, "kind": SNAPSHOT_KIND, "run": run}
+    raise ValueError(f"unsupported output snapshot schema version {version!r}")
+
+
 def load_snapshot(path):
     try:
         with path.open(encoding="utf-8") as handle:
-            snapshot = json.load(handle, parse_constant=reject_json_constant)
-        validate_snapshot(snapshot)
+            document = json.load(handle, parse_constant=reject_json_constant)
+        snapshot = decode_snapshot(document)
+        validate_run(snapshot)
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError(f"invalid snapshot {path}: {exc}") from exc
     return snapshot

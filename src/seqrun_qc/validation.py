@@ -3,7 +3,16 @@
 import sys
 
 from .reports import validate_destinations, write_json
-from .snapshots import SCHEMA_VERSION, load_snapshot
+from .snapshots import SCHEMA_VERSION, encode_snapshot, load_snapshot
+
+
+def migrate_snapshot(source, destination, version):
+    snapshot = load_snapshot(source)
+    validate_destinations([destination], [source])
+    write_json(destination, encode_snapshot(snapshot, version))
+    print(f"Snapshot schema {snapshot['schema_version']} -> {version}.")
+    print(f"JSON report: {destination}")
+    return 0
 
 
 def validate_snapshots(paths, *, json_report=None):

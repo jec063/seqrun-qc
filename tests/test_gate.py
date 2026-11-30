@@ -69,7 +69,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("unknown required steps", error.getvalue())
         self.assertIn("must differ", error.getvalue())
         self.assertEqual(self.saved.read_bytes(), original)
-        self.saved.write_text('{"schema_version": 2}', encoding="utf-8")
+        self.saved.write_text('{"schema_version": 99}', encoding="utf-8")
         with redirect_stderr(io.StringIO()) as error:
             self.assertEqual(main([*self.args, "--json-report", str(self.report)]), 2)
         self.assertIn("unsupported schema version", error.getvalue())

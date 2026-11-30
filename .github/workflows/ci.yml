@@ -146,7 +146,11 @@ jobs:
             --json-report "$demo_dir/gate-final.json"
 
           legacy=tests/fixtures/compatibility/v0.2.0-before.json
-          seqrun-qc validate "$legacy" "$demo_dir/final.json" --json-report "$demo_dir/valid.json"
+          seqrun-qc migrate "$legacy" --json-report "$demo_dir/migrated.json"
+          seqrun-qc migrate "$demo_dir/migrated.json" --snapshot-version 1 \
+            --json-report "$demo_dir/roundtrip.json"
+          seqrun-qc validate "$legacy" "$demo_dir/final.json" "$demo_dir/roundtrip.json" \
+            --json-report "$demo_dir/valid.json"
           printf '{"schema_version":99}\n' > "$demo_dir/unsupported.json"
           validate_exit=0
           seqrun-qc validate "$legacy" "$demo_dir/unsupported.json" "$demo_dir/final.json" \
@@ -196,7 +200,13 @@ jobs:
           assert ready["passed"] is True and ready["valid_samples"] == 3 and ready["unmet_steps"] == []
           assert ready["required_steps"] == ["align"] and ready["minimum_valid_samples"] == 3
           valid = json.loads((root / "valid.json").read_text(encoding="utf-8"))
-          assert valid["valid_count"] == 2 and valid["invalid_count"] == 0
+          assert valid["valid_count"] == 3 and valid["invalid_count"] == 0
+          assert [row["snapshot_schema_version"] for row in valid["results"]] == [1, 2, 1]
+          original = json.loads(Path("tests/fixtures/compatibility/v0.2.0-before.json").read_text(encoding="utf-8"))
+          migrated = json.loads((root / "migrated.json").read_text(encoding="utf-8"))
+          assert migrated["kind"] == "seqrun-qc.snapshot" and migrated["schema_version"] == 2
+          assert {"schema_version": 1, **migrated["run"]} == original
+          assert json.loads((root / "roundtrip.json").read_text(encoding="utf-8")) == original
           preflight = json.loads((root / "preflight.json").read_text(encoding="utf-8"))
           assert [result["valid"] for result in preflight["results"]] == [True, False, True]
           assert "unsupported schema version 99" in preflight["results"][1]["error"]
