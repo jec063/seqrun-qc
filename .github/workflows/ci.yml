@@ -174,3 +174,11 @@ jobs:
           assert ready["passed"] is True and ready["valid_samples"] == 3 and ready["unmet_steps"] == []
           assert ready["required_steps"] == ["align"] and ready["minimum_valid_samples"] == 3
           PYTHON
+      - name: Verify wheel and source distribution
+        shell: bash
+        run: |
+          dist_dir=$(mktemp -d)
+          trap 'rm -rf "$dist_dir"' EXIT
+          python -m pip install build
+          python -m build --outdir "$dist_dir"
+          bash tests/verify_distributions.sh "$dist_dir"
