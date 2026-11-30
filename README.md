@@ -13,7 +13,7 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.0.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.1.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -206,14 +206,16 @@ After the rerun and history demos, try the gate on the second and final snapshot
 
 ```sh
 "$qc" gate "$reports/after.json" --require-complete align \
-  --json-report "$reports/gate-after.json" || test "$?" -eq 1
+  --json-report "$reports/gate-after.json" --html-report "$reports/gate-after.html" || test "$?" -eq 1
 "$qc" gate "$reports/final.json" --require-complete align \
-  --json-report "$reports/gate-final.json"
+  --json-report "$reports/gate-final.json" --html-report "$reports/gate-final.html"
 ```
 
 The second snapshot exits `1` because the `regresses` sample is missing its BAM. The final snapshot exits `0` because all three samples have completed alignment. Exit `2` indicates an invalid argument, snapshot, or report destination. Unknown step names are errors.
 
 The optional JSON report includes the gate result (`passed`), selected steps, valid sample count, invalid rows, and unmet required steps with their saved evidence. The report is written on either a pass or a gate failure.
+
+Open the standalone HTML report in a browser to review the outcome, sample minimum, invalid rows, and saved file evidence for unmet steps. It works offline and is written on both exit `0` and exit `1`. Request HTML on its own or alongside JSON.
 
 #### Reuse a gate policy
 

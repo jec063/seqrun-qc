@@ -176,3 +176,50 @@ def render_history_html(history):
 {"".join(render_history_interval(index, interval) for index, interval in enumerate(intervals, start=1))}
 """
     return render_page("seqrun-qc run history", "Run snapshot history", contents)
+
+
+def render_gate_html(report):
+    passed = report["passed"]
+    status_class = "complete" if passed else "failed"
+    status = "Passed" if passed else "Failed"
+    valid_samples = report["valid_samples"]
+    minimum = report.get("minimum_valid_samples", 1)
+    required = ", ".join(f"<code>{escape(name)}</code>" for name in report["required_steps"])
+    invalid_rows = report["invalid_rows"]
+    unmet_steps = report["unmet_steps"]
+    sections = [f"""<p><strong class="status {status_class}">{status}</strong></p>
+<div class="summary">
+<p><strong>{valid_samples}</strong>Valid samples</p>
+<p><strong>{minimum}</strong>Minimum valid samples</p>
+<p><strong>{len(invalid_rows)}</strong>Invalid rows</p>
+<p><strong>{len(unmet_steps)}</strong>Unmet required steps</p>
+</div>
+<p>Required steps {required}</p>"""]
+    if valid_samples < minimum:
+        sections.append(f"<p>The run needs at least {minimum} valid samples to pass.</p>")
+    if invalid_rows:
+        rows = []
+        for row in invalid_rows:
+            sample = escape(row["sample_id"]) or "(blank)"
+            issues = "<br>".join(map(escape, row["issues"]))
+            rows.append(f'<tr><th scope="row">{row["row"]}</th><td>{sample}</td><td>{issues}</td></tr>')
+        sections.append(f"""<h2>Invalid sample-sheet rows</h2>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Row</th><th scope="col">Sample</th><th scope="col">Issues</th></tr></thead>
+<tbody>{''.join(rows)}</tbody>
+</table></div>""")
+    if unmet_steps:
+        rows = []
+        for step in unmet_steps:
+            sample = escape(step["sample_id"])
+            name = escape(step["step"])
+            evidence = escape(format_evidence(step["evidence"]))
+            rows.append(f'<tr><th scope="row">{sample}</th><td>{name}</td>'
+                        f'<td>{badge(step["status"])}</td><td>{evidence}</td></tr>')
+        sections.append(f"""<h2>Unmet required steps</h2>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Sample</th><th scope="col">Step</th>
+<th scope="col">Status</th><th scope="col">Evidence</th></tr></thead>
+<tbody>{''.join(rows)}</tbody>
+</table></div>""")
+    return render_page("seqrun-qc gate report", "QC gate", "\n".join(sections))

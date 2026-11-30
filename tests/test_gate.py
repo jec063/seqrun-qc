@@ -17,6 +17,7 @@ class GateTests(unittest.TestCase):
         root = Path(work.name)
         self.saved = root / "run.json"
         self.report = root / "gate.json"
+        self.html = root / "gate.html"
         self.policy = root / "policy.json"
         self.steps = [definition("align"), definition("qc")]
         self.args = ["gate", str(self.saved), "--require-complete", "align"]
@@ -60,6 +61,31 @@ class GateTests(unittest.TestCase):
             self.assertEqual(main(self.args), 1)
         self.assertIn("At least one valid sample is required.", terminal.getvalue())
 
+    def test_html_explains_failures_and_escapes_saved_values(self):
+        sample = "<sample&>"
+        issue = 'missing "read<2>"'
+        self.save({sample: ("incomplete", "pending")}, [("bad <row>", [issue])])
+        args = [*self.args, "--html-report", str(self.html)]
+        with redirect_stdout(io.StringIO()) as terminal:
+            self.assertEqual(main(args), 1)
+        report = self.html.read_text(encoding="utf-8")
+        self.assertIn(f"HTML report: {self.html}", terminal.getvalue())
+        self.assertIn('class="status failed">Failed', report)
+        self.assertIn("Invalid sample-sheet rows", report)
+        self.assertIn("&lt;sample&amp;&gt;", report)
+        self.assertIn("bad &lt;row&gt;", report)
+        self.assertIn("missing &quot;read&lt;2&gt;&quot;", report)
+        self.assertIn("absent [failed.txt, out.bam]", report)
+        self.assertNotIn(sample, report)
+        self.assertNotIn(issue, report)
+
+        self.save({"ready": ("complete", "pending")})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(args), 0)
+        report = self.html.read_text(encoding="utf-8")
+        self.assertIn('class="status complete">Passed', report)
+        self.assertNotIn("<h2>Unmet required steps</h2>", report)
+
     def test_bad_step_invalid_snapshot_and_report_alias_are_errors(self):
         self.save({"one": ("complete", "pending")})
         original = self.saved.read_bytes()
@@ -79,7 +105,7 @@ class GateTests(unittest.TestCase):
         self.save({"one": ("complete", "pending")})
         policy = {"schema_version": 1, "required_steps": ["align"], "minimum_valid_samples": 2}
         self.policy.write_text(json.dumps(policy), encoding="utf-8")
-        args = [*self.policy_args, "--json-report", str(self.report)]
+        args = [*self.policy_args, "--json-report", str(self.report), "--html-report", str(self.html)]
         with redirect_stdout(io.StringIO()) as terminal:
             self.assertEqual(main(args), 1)
         self.assertIn("At least 2 valid samples are required.", terminal.getvalue())
@@ -87,6 +113,7 @@ class GateTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(result["minimum_valid_samples"], 2)
         self.assertEqual(result["unmet_steps"], [])
+        self.assertIn("The run needs at least 2 valid samples", self.html.read_text(encoding="utf-8"))
 
         self.save({"one": ("complete", "pending"), "two": ("complete", "failed")})
         with redirect_stdout(io.StringIO()):
@@ -130,8 +157,13 @@ class GateTests(unittest.TestCase):
         self.save({"one": ("complete", "pending")})
         with redirect_stderr(io.StringIO()) as error:
             self.assertEqual(main([*self.policy_args, "--json-report", str(self.policy)]), 2)
+            self.assertEqual(main([*self.policy_args, "--json-report", str(self.report),
+                                   "--html-report", str(self.policy)]), 2)
+            self.assertEqual(main([*self.policy_args, "--json-report", str(self.report),
+                                   "--html-report", str(self.report)]), 2)
         self.assertIn("must differ", error.getvalue())
         self.assertEqual(self.policy.read_text(encoding="utf-8"), original)
+        self.assertFalse(self.report.exists())
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
             main([*self.policy_args, "--require-complete", "align"])
         self.assertEqual(error.exception.code, 2)
