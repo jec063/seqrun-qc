@@ -13,7 +13,7 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.5.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.6.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -270,6 +270,8 @@ Store gate rules in a JSON file and pass it with `--policy` in place of the `--r
 `required_steps` must contain one or more distinct step names. `minimum_valid_samples` is an optional positive integer and defaults to one. Rows with validation issues still fail the gate even when the sample minimum is met. A policy report also includes the effective `minimum_valid_samples`. An unmet minimum exits `1`, and an invalid policy exits `2`.
 
 ### Compatibility and release packages
+
+The [release guide](docs/releases.md) describes how GitHub Actions verifies the wheel and source distribution before attaching them to a draft release.
 
 CI checks the original v0.1.0 step config and its CSV output. It compares v0.2.0 snapshots with newly generated snapshots, checks rollback with v1.2.0, and verifies that v2.0.0 reads current labeled snapshots. An independent JSON Schema validator checks both snapshot schemas. CI also installs the wheel and source distribution in fresh virtual environments and runs the suite from the unpacked source distribution.
 
