@@ -12,6 +12,7 @@ from pathlib import Path, PureWindowsPath
 from .comparison import compare
 from .gate import gate
 from .history import history
+from .inspection import inspect_snapshot
 from .pipeline import expand_template, step_status, validate_placeholders
 from .reports import format_evidence, validate_destinations, write_json
 from .schema import snapshot_schema
@@ -342,8 +343,19 @@ def main(argv=None):
         "--snapshot-version", type=int, choices=SNAPSHOT_VERSIONS, default=SNAPSHOT_VERSION,
         help="snapshot schema version to describe (default: 2)",
     )
+    inspect_command = commands.add_parser("inspect", help="show saved sample rows and file evidence")
+    inspect_command.add_argument("snapshot", type=Path)
+    inspect_command.add_argument(
+        "--sample-id", metavar="ID", action="append", default=[],
+        help="select an exact sample ID (repeat for multiple samples)",
+    )
+    inspect_command.add_argument(
+        "--json-report", type=Path, help="write the selected snapshot rows as JSON",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "inspect":
+            return inspect_snapshot(args.snapshot, args.sample_id, json_report=args.json_report)
         if args.command == "schema":
             print(json.dumps(snapshot_schema(args.snapshot_version), indent=2))
             return 0
