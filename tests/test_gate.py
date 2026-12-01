@@ -61,6 +61,51 @@ class GateTests(unittest.TestCase):
             self.assertEqual(main(self.args), 1)
         self.assertIn("At least one valid sample is required.", terminal.getvalue())
 
+    def test_sample_filter_ignores_unselected_blockers_and_marks_reports(self):
+        self.save({"ready": ("complete", "pending"), "blocked": ("failed", "pending")},
+                  [("bad", ["missing read2 path"])])
+        args = [*self.args, "--json-report", str(self.report), "--html-report", str(self.html)]
+        with redirect_stdout(io.StringIO()) as terminal:
+            self.assertEqual(main([*args, "--sample-id", "ready"]), 0)
+        self.assertIn("Sample filter: 'ready'", terminal.getvalue())
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(report["sample_filter"], ["ready"])
+        self.assertEqual(report["valid_samples"], 1)
+        self.assertEqual(report["invalid_rows"], [])
+        self.assertEqual(report["unmet_steps"], [])
+        self.assertIn("Sample filter <code>ready</code>", self.html.read_text(encoding="utf-8"))
+
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([*args, "--sample-id", "ready", "--sample-id", "bad"]), 1)
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        self.assertEqual(report["invalid_rows"][0]["sample_id"], "bad")
+
+    def test_policy_sample_filter_controls_minimum_and_rejects_overrides(self):
+        self.save({"one": ("complete", "pending"), "two": ("complete", "pending")})
+        policy = {"schema_version": 1, "required_steps": ["align"], "minimum_valid_samples": 2,
+                  "sample_ids": ["one"]}
+        self.policy.write_text(json.dumps(policy), encoding="utf-8")
+        args = [*self.policy_args, "--json-report", str(self.report)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(args), 1)
+        original = self.report.read_text(encoding="utf-8")
+        result = json.loads(original)
+        self.assertEqual(result["sample_filter"], ["one"])
+        self.assertEqual(result["valid_samples"], 1)
+        for options, message in (
+            ([*args, "--sample-id", "two"], "cannot be combined with policy sample_ids"),
+            ([*self.args, "--sample-id", "unknown", "--json-report", str(self.report)], "sample IDs not found"),
+        ):
+            with self.subTest(options=options), redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(main(options), 2)
+                self.assertIn(message, error.getvalue())
+                self.assertEqual(self.report.read_text(encoding="utf-8"), original)
+
+        policy.pop("sample_ids")
+        self.policy.write_text(json.dumps(policy), encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([*args, "--sample-id", "one", "--sample-id", "two"]), 0)
+
     def test_html_explains_failures_and_escapes_saved_values(self):
         sample = "<sample&>"
         issue = 'missing "read<2>"'
@@ -142,6 +187,9 @@ class GateTests(unittest.TestCase):
              "positive integer"),
             ('{"schema_version": 1, "required_steps": ["align"], "minimum_samples": 3}',
              "unknown policy fields"),
+            ('{"schema_version": 1, "required_steps": ["align"], "sample_ids": []}', "sample_ids must"),
+            ('{"schema_version": 1, "required_steps": ["align"], "sample_ids": ["one", "one"]}',
+             "sample_ids must not contain duplicates"),
             ('{"schema_version": 1, "required_steps": ["align"], "required_steps": ["qc"]}',
              "duplicate field"),
         ):
