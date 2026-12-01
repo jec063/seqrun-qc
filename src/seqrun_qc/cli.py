@@ -330,6 +330,8 @@ def main(argv=None):
         help="require this step for every valid sample (repeat for multiple steps)",
     )
     gate_rules.add_argument("--policy", type=Path, help="read required steps and sample minimum from JSON")
+    gate_command.add_argument("--sample-id", metavar="ID", action="append", default=[],
+                              help="gate an exact sample ID (repeat for multiple samples)")
     gate_command.add_argument("--json-report", type=Path, help="write the gate result as JSON")
     gate_command.add_argument("--html-report", type=Path, help="write a standalone HTML gate report")
     validate_command = commands.add_parser("validate", help="validate saved snapshots offline")
@@ -371,6 +373,7 @@ def main(argv=None):
             return gate(
                 args.snapshot, args.require_complete, policy_path=args.policy,
                 json_report=args.json_report, html_report=args.html_report,
+                sample_ids=args.sample_id,
             )
         if args.command == "history":
             return history(

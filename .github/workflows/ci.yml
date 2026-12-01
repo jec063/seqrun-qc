@@ -149,6 +149,8 @@ jobs:
           fi
           seqrun-qc gate "$demo_dir/final.json" --policy demo/rerun/gate-policy.json \
             --json-report "$demo_dir/gate-final.json" --html-report "$demo_dir/gate-final.html"
+          seqrun-qc gate "$demo_dir/after.json" --policy demo/rerun/scoped-gate-policy.json \
+            --json-report "$demo_dir/gate-scoped.json" --html-report "$demo_dir/gate-scoped.html"
           seqrun-qc inspect "$demo_dir/after.json" --sample-id regresses \
             --json-report "$demo_dir/inspection.json"
 
@@ -219,6 +221,11 @@ jobs:
           ready_html = (root / "gate-final.html").read_text(encoding="utf-8")
           assert 'class="status complete">Passed' in ready_html
           assert "<strong>3</strong>Minimum valid samples" in ready_html
+          scoped_gate = json.loads((root / "gate-scoped.json").read_text(encoding="utf-8"))
+          assert scoped_gate["passed"] is True and scoped_gate["sample_filter"] == ["recovers"]
+          assert scoped_gate["valid_samples"] == 1 and scoped_gate["unmet_steps"] == []
+          scoped_html = (root / "gate-scoped.html").read_text(encoding="utf-8")
+          assert "Sample filter <code>recovers</code>" in scoped_html
           valid = json.loads((root / "valid.json").read_text(encoding="utf-8"))
           assert valid["valid_count"] == 3 and valid["invalid_count"] == 0
           assert [row["snapshot_schema_version"] for row in valid["results"]] == [1, 2, 1]

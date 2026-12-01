@@ -13,7 +13,7 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 To install the stable release with Python 3.10 or later:
 
 ```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.6.0'
+python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.7.0'
 ```
 
 To run the included demo, use a repository checkout and run these commands from its root:
@@ -268,6 +268,17 @@ Store gate rules in a JSON file and pass it with `--policy` in place of the `--r
 ```
 
 `required_steps` must contain one or more distinct step names. `minimum_valid_samples` is an optional positive integer and defaults to one. Rows with validation issues still fail the gate even when the sample minimum is met. A policy report also includes the effective `minimum_valid_samples`. An unmet minimum exits `1`, and an invalid policy exits `2`.
+
+#### Gate selected samples
+
+Repeat `--sample-id ID` to gate exact sample IDs. A policy can also declare a nonempty `sample_ids` array of distinct IDs, as in the [scoped demo policy](demo/rerun/scoped-gate-policy.json). A policy with `sample_ids` cannot be combined with command-line sample filters.
+
+```sh
+"$qc" gate "$reports/after.json" --policy demo/rerun/scoped-gate-policy.json \
+  --json-report "$reports/gate-scoped.json" --html-report "$reports/gate-scoped.html"
+```
+
+The scoped demo passes because the selected sample completed alignment. Counts, row validation issues, and the minimum sample requirement apply to selected rows. Unknown IDs exit `2`. Filtered JSON includes a `sample_filter` array, and the terminal and HTML reports display the selection. Without a selection, the gate checks the whole run.
 
 ### Compatibility and release packages
 

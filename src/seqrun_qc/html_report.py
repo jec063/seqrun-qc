@@ -203,6 +203,7 @@ def render_gate_html(report):
     invalid_rows = report["invalid_rows"]
     unmet_steps = report["unmet_steps"]
     sections = [f"""<p><strong class="status {status_class}">{status}</strong></p>
+{render_sample_filter(report)}
 <div class="summary">
 <p><strong>{valid_samples}</strong>Valid samples</p>
 <p><strong>{minimum}</strong>Minimum valid samples</p>
