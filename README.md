@@ -10,19 +10,19 @@ Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md)
 
 ## Install and run
 
-To install the stable release with Python 3.10 or later:
+For the published v2.7.0 release, use Python 3.10 through 3.14:
 
 ```sh
 python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.7.0'
 ```
 
-Run `seqrun-qc --version` to print the installed version and `seqrun-qc --help` to list the commands.
-
-To run the included demo, use a repository checkout and run these commands from its root:
+For Python 3.15 support and `seqrun-qc --version`, install this checkout from the repository root:
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install .
+.venv/bin/seqrun-qc --version
+.venv/bin/seqrun-qc --help
 .venv/bin/seqrun-qc check demo/samples.csv demo/output --report /tmp/seqrun-qc-demo.csv
 ```
 
