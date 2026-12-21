@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.10', '3.12']
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -22,7 +22,12 @@ jobs:
       - name: Install package
         run: python -m pip install .
       - name: Run unittest suite
-        run: python -m unittest discover -s tests -v
+        shell: bash
+        env:
+          PYTHONWARNINGS: error::DeprecationWarning
+        run: |
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
+          grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/unittest.log"
       - name: Smoke-test default and custom demos
         shell: bash
         run: |
@@ -245,12 +250,22 @@ jobs:
           assert [result["valid"] for result in preflight["results"]] == [True, False, True]
           assert "unsupported schema version 99" in preflight["results"][1]["error"]
           PYTHON
+      # The archived readers use pathlib APIs removed in Python 3.15.
+      - name: Provide Python for archived readers on 3.15
+        if: matrix.python-version == '3.15'
+        id: legacy
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          update-environment: false
       - name: Verify snapshot schemas and older readers
+        env:
+          READER_PYTHON: ${{ steps.legacy.outputs.python-path || 'python' }}
         shell: bash
         run: |
           work_dir=$(mktemp -d)
           trap 'rm -rf "$work_dir"' EXIT
-          python -m venv "$work_dir/v1"
+          "$READER_PYTHON" -m venv "$work_dir/v1"
           "$work_dir/v1/bin/python" -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v1.2.0'
           old_qc="$work_dir/v1/bin/seqrun-qc"
           cp -R demo/rerun/final "$work_dir/output"
@@ -273,7 +288,7 @@ jobs:
           "$old_qc" validate "$work_dir/rollback.json"
           "$old_qc" compare "$work_dir/v1.json" "$work_dir/rollback.json" --fail-on-regression
 
-          python -m venv "$work_dir/v2-reader"
+          "$READER_PYTHON" -m venv "$work_dir/v2-reader"
           "$work_dir/v2-reader/bin/python" -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.0.0'
           "$work_dir/v2-reader/bin/seqrun-qc" validate "$work_dir/v2.json"
           "$work_dir/v2-reader/bin/seqrun-qc" compare "$work_dir/v1.json" "$work_dir/v2.json" --fail-on-regression

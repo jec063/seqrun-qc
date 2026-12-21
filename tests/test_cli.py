@@ -1,6 +1,9 @@
 import csv
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -8,6 +11,32 @@ from pathlib import Path
 
 from seqrun_qc.cli import inspect_step, main, read_samples
 from seqrun_qc.reports import format_evidence
+
+
+class VersionTests(unittest.TestCase):
+    def test_version_matches_project_and_exits_successfully(self):
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        with redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit) as exit:
+            main(["--version"])
+        self.assertEqual(exit.exception.code, 0)
+        name, version = output.getvalue().split()
+        self.assertEqual(name, "seqrun-qc")
+        self.assertEqual(output.getvalue(), f"seqrun-qc {version}\n")
+        self.assertIn(f'version = "{version}"', project.read_text(encoding="utf-8").splitlines())
+
+    def test_checkout_ignores_unrelated_installed_metadata(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            metadata = Path(folder) / "seqrun_qc-0.0.1.dist-info"
+            metadata.mkdir()
+            (metadata / "METADATA").write_text("Name: seqrun-qc\nVersion: 0.0.1\n", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-c", "from seqrun_qc.cli import main; main()", "--version"],
+                cwd=folder, env={**os.environ, "PYTHONPATH": str(root / "src")},
+                capture_output=True, text=True, check=True,
+            )
+        self.assertNotEqual(result.stdout, "seqrun-qc 0.0.1\n")
+        self.assertIn(f'version = "{result.stdout.split()[1]}"', (root / "pyproject.toml").read_text())
 
 
 class SampleSheetTests(unittest.TestCase):
@@ -158,6 +187,47 @@ class ConfigTests(unittest.TestCase):
                 self.assertIn(f"invalid config {self.config}", errors.getvalue())
                 self.assertIn(message, errors.getvalue())
                 self.assertEqual(self.report.read_bytes(), original_report)
+
+    def test_reserved_devices_and_unsafe_components_leave_report_untouched(self):
+        invalid = (
+            "CON", "prn", "AuX", "NUL", "COM1", "com9", "Lpt1", "LPT9",
+            "nUl.tsv", "CoM2.tar.gz", "PRN .csv", "CONIN$", "conout$.log",
+            "COM¹", "lpt².txt", "LPT³", "name.", "name ", "file:stream",
+            'a"b', "a<b", "a>b", "a|b", "a?b", "a*b", "a\x1fb", "a\x7fb",
+        )
+        self.report.write_bytes(b"original")
+        for filename in invalid:
+            with self.subTest(filename=filename), redirect_stderr(io.StringIO()) as errors:
+                step = {"name": "qc", "outputs": [filename]}
+                self.config.write_text(json.dumps({"steps": [step]}), encoding="utf-8")
+                self.assertEqual(main(self.args), 2)
+                self.assertIn("safe single path component", errors.getvalue())
+                self.assertEqual(self.report.read_bytes(), b"original")
+
+    def test_device_substrings_and_ordinary_sample_ids_are_valid(self):
+        outputs = ["control", "auxiliary", "null.txt", "COM0", "LPT10.txt",
+                   "x.CON", ".NUL", "COM1a", "run 1.tsv", "{sample_id}.txt"]
+        step = {"name": "qc", "directory": "runs/{sample_id}", "outputs": outputs}
+        self.config.write_text(json.dumps({"steps": [step]}), encoding="utf-8")
+        sheet = self.root / "samples.csv"
+        sheet.write_text("sample_id,read1,read2\nS_01-A.2,R1.fq,R2.fq\n", encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(self.args), 1)  # Pending outputs, valid configuration.
+        with self.report.open(newline="", encoding="utf-8") as report:
+            row = next(csv.DictReader(report))
+        self.assertEqual(row["sample_id"], "S_01-A.2")
+        self.assertEqual(row["issues"], "")
+        self.assertEqual(row["qc_status"], "pending")
+
+    def test_reserved_names_in_step_directory_and_expanded_markers(self):
+        for override in ({"name": "Nul"}, {"directory": "runs/aux/data"},
+                         {"done_marker": "con.done"}, {"failed_marker": "{step}9.err"}):
+            with self.subTest(override=override), redirect_stderr(io.StringIO()) as errors:
+                step = {"name": "lpt", "outputs": ["result"], **override}
+                self.config.write_text(json.dumps({"steps": [step]}), encoding="utf-8")
+                self.assertEqual(main(self.args), 2)
+                self.assertIn("safe single path component", errors.getvalue())
+                self.assertFalse(self.report.exists())
 
     def test_unreadable_config_does_not_create_report(self):
         with redirect_stderr(io.StringIO()) as errors:

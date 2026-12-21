@@ -16,6 +16,8 @@ To install the stable release with Python 3.10 or later:
 python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.7.0'
 ```
 
+Run `seqrun-qc --version` to print the installed version and `seqrun-qc --help` to list the commands.
+
 To run the included demo, use a repository checkout and run these commands from its root:
 
 ```sh

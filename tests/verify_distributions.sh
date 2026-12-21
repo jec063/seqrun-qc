@@ -22,6 +22,9 @@ for package in "${wheels[0]}" "${sources[0]}"; do
   python -m venv "$venv"
   "$venv/bin/python" -m pip --disable-pip-version-check install "$package"
   "$venv/bin/python" -m pip check
+  expected=$("$venv/bin/python" -c 'from importlib.metadata import version; print(version("seqrun-qc"))')
+  actual=$("$venv/bin/seqrun-qc" --version)
+  test "$actual" = "seqrun-qc $expected"
   "$venv/bin/seqrun-qc" compare "$fixtures/v0.2.0-before.json" "$fixtures/v0.2.0-after.json" \
     --json-report "$venv/comparison.json"
   "$venv/bin/python" - "$venv/comparison.json" <<'PYTHON'
