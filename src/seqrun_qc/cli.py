@@ -7,7 +7,8 @@ import re
 import sys
 from collections import Counter
 from dataclasses import asdict, dataclass
-from pathlib import Path, PureWindowsPath
+from importlib.metadata import version
+from pathlib import Path
 
 from .comparison import compare
 from .gate import gate
@@ -38,13 +39,17 @@ DEFAULT_STEPS = {
 }
 
 
+# Check the device stem explicitly on every host, including POSIX.
+_WINDOWS_DEVICE = re.compile(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]")
+
+
 def validate_component(value, field):
     if (
         not isinstance(value, str)
         or not value.strip()
         or value.endswith((".", " "))
         or re.search(r'[<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]', value)
-        or PureWindowsPath(value).is_reserved()
+        or _WINDOWS_DEVICE.fullmatch(value.partition(".")[0].rstrip(" ").upper())
     ):
         raise ValueError(f"{field} must be a nonempty, safe single path component")
 
@@ -287,8 +292,28 @@ def check(sheet, output_dir, report, steps=DEFAULT_STEPS, *, json_report=None, c
     return int(bool(invalid) or any(totals[status] for status in STATUSES[1:]))
 
 
+def _project_version():
+    # A src checkout may shadow an unrelated installation on sys.path.
+    source = Path(__file__).resolve().parents[1]
+    project = source.parent / "pyproject.toml"
+    if source.name == "src" and project.is_file():
+        if sys.version_info >= (3, 11):
+            import tomllib
+
+            with project.open("rb") as stream:
+                return tomllib.load(stream)["project"]["version"]
+        # Python 3.10 has no tomllib. Read this project's static version line.
+        text = project.read_text(encoding="utf-8").split("[project]", 1)[1].split("\n[", 1)[0]
+        match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+        if not match:
+            raise ValueError("Missing static project version in pyproject.toml")
+        return match[1]
+    return version("seqrun-qc")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="seqrun-qc")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_project_version()}")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("check", help="check sample inputs and pipeline artifacts")
     command.add_argument("sample_sheet", type=Path)
