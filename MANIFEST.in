@@ -3,3 +3,7 @@ include docs/compatibility.md
 include docs/v2-migration.md
 include docs/releases.md
 recursive-include tests *.csv *.json *.md *.py *.sh
+
+include LICENSE THIRD_PARTY.md
+prune tests/packaging
+prune debian
