@@ -8,6 +8,13 @@ case "$target" in
     *) echo "Unsupported target: $target" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
+profile=${QC_PROFILE:-}
+record=${QC_RECORD:-}
+case "$profile" in
+    reference|varied) mkdir "${record:?new private output directory required}" ;;
+    "") [[ -z $record ]] ;;
+    *) exit 2 ;;
+esac
 tmp=$(mktemp -d)
 runtime="qc-runtime:$(basename "$tmp")"
 builder=
@@ -63,7 +70,7 @@ tar -xf "$orig" --strip-components=1 -C "$root"
 chmod -R a+rX "$tmp/work"
 report "HEAD $head upstream $source_commit package $version image $image"
 next environment
-builder=$(docker run -d "$image" sleep infinity)
+builder=$(docker run -d --hostname "qc-${profile:-ci}" "$image" sleep infinity)
 docker image inspect --format '{{json .RepoDigests}}' "$image"
 docker cp "$tmp/work" "$builder:/work"
 docker cp tests/packaging "$builder:/ci"
@@ -75,10 +82,22 @@ docker network disconnect bridge "$builder"
 [[ $(docker inspect -f '{{len .NetworkSettings.Networks}}' "$builder") == 0 ]]
 for check in build audit installed manual; do
     next "$check"
-    docker exec "$builder" bash /ci/build.sh "$check" "$target"
+    docker exec "$builder" bash /ci/build.sh "$check" "$target" "$profile"
 done
 deb=seqrun-qc_${version}_all.deb
 docker cp "$builder:/work/output/$deb" "$tmp/$deb"
+if [[ -n $record ]]; then
+    docker exec -w /work/output "$builder" sh -c 'tar cf - seqrun-qc_*' \
+        | tar xf - -C "$record"
+    docker exec "$builder" dpkg-query -W >"$record/packages.tsv"
+    docker exec "$builder" cat /work/build.env >"$record/build.env"
+    {
+        git rev-parse HEAD 'HEAD^{tree}' "$source_commit" "$source_commit^{tree}"
+        echo "$target" "$version" "$image"
+        docker inspect -f '{{.Image}}' "$builder"
+        docker image inspect -f '{{index .RepoDigests 0}}' "$image"
+    } >"$record/revision"
+fi
 docker rm -f "$builder"
 builder=
 next runtime

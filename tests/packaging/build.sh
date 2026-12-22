@@ -2,8 +2,24 @@
 # Only invoked by ci.sh in a disposable builder.
 set -euo pipefail
 [[ -f /.dockerenv && $0 == /ci/build.sh && -f /ci-job ]]
+if [[ $1 == observe ]]; then
+    {
+        date -u --iso-8601=seconds
+        pwd -P
+        hostname
+        id
+        umask
+        date +%Z
+        locale charmap
+        dpkg --print-architecture
+        python3 --version
+        printenv HOME TMPDIR TZ LC_ALL PYTHONHASHSEED DEB_BUILD_OPTIONS SOURCE_DATE_EPOCH
+    } | tee /work/build.env
+    exit
+fi
 cd /work
-export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive
+if [[ $1 != rebuild ]]; then export LC_ALL=C.UTF-8; fi
 
 provision() {
     # shellcheck source=/dev/null
@@ -16,7 +32,7 @@ provision() {
     echo 'Acquire::https::CaInfo "/tmp/ca.pem";' >/etc/apt/apt.conf.d/90ca
     apt-get update --error-on=any
     apt-get -y --no-install-recommends install build-essential lintian autopkgtest \
-        apt-utils man-db mandoc shellcheck
+        apt-utils man-db mandoc shellcheck tzdata
     apt-get -y --no-install-recommends build-dep ./source
     # Keep null-backend cleanup from refreshing remote repositories.
     mv /etc/apt/sources.list.d/*.sources /tmp/
@@ -29,13 +45,36 @@ provision() {
     python3 --version
 }
 
+# Build in an unprivileged workspace. Only the controller installs packages.
+profile_build() {
+    local uid=1501 path=/work mask=0022 zone=UTC lang=C.UTF-8 seed=1 jobs=1
+    if [[ $1 == varied ]]; then
+        uid=2502 path=/independent-longer-path mask=0002 zone=Australia/Sydney
+        lang=C seed=871 jobs=3
+        mv /work "$path"
+        ln -s "$path" /work
+    fi
+    useradd -m -u "$uid" "builder$uid"
+    chown -R "$uid" "$path"
+    chmod -R a+rX /ci
+    runuser -u "builder$uid" -- env LC_ALL="$lang" TZ="$zone" PYTHONHASHSEED="$seed" \
+        TMPDIR="$path/tmp" bash /ci/build.sh rebuild "$jobs" "$mask"
+}
+
 build() {
+    local flags=()
+    if [[ $# -gt 0 ]]; then
+        cd -P /work
+        umask "$2"
+        mkdir "$TMPDIR"
+        flags=("-j$1" "--hook-build=bash /ci/build.sh observe")
+    fi
     (cd source && dpkg-checkbuilddeps && dpkg-buildpackage -S -us -uc -sa)
     mkdir output
     cp ./*.orig.tar.xz output/
     dpkg-source -x ./*.dsc output/seqrun-qc
     cd output/seqrun-qc
-    dpkg-buildpackage -us -uc -sa 2>&1 | tee /tmp/build.log
+    dpkg-buildpackage -us -uc -sa "${flags[@]}" 2>&1 | tee /tmp/build.log
     grep '^Testing .*/.pybuild/.*/build/seqrun_qc/cli.py$' /tmp/build.log
     grep -E '^Ran [1-9][0-9]* tests? in ' /tmp/build.log
     cd ..
@@ -93,7 +132,9 @@ if [[ $1 == provision ]]; then
 else
     [[ "$(ls /sys/class/net)" == lo ]]
     case $1 in
-        build) build ;;
+        build)
+            if [[ -n ${3:-} ]]; then profile_build "$3"; else build; fi ;;
+        rebuild) build "$2" "$3" ;;
         audit|installed|manual) cd output; "$1" "$2" ;;
         *) exit 2 ;;
     esac
