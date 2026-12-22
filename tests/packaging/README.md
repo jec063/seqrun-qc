@@ -35,6 +35,8 @@ The installed DEP-8 test uses only the package, Python and synthetic fixtures.
 
 ## Reproduce the packaging workflow
 
+For two independent builds and private checksums, see the [reproducibility guide](REPRODUCIBILITY.md).
+
 On an amd64 Linux machine use Bash, Git with full history, Docker Engine,
 dpkg-dev, GNU coreutils, tar, gzip, xz and a system CA bundle. Use a fresh
 trusted checkout. Run from the repository root.
