@@ -16,7 +16,9 @@ For the published v2.7.0 release, use Python 3.10 through 3.14:
 python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.7.0'
 ```
 
-For Python 3.15 support and `seqrun-qc --version`, install this checkout from the repository root:
+This checkout supports Python 3.10–3.15 and adds `seqrun-qc --version`.
+Run the demo from the repository root. It deliberately includes invalid rows
+and missing outputs, so exit code 1 is expected. Inspect the CSV for the reasons.
 
 ```sh
 python3 -m venv .venv
@@ -27,6 +29,20 @@ python3 -m venv .venv
 ```
 
 For your own run, replace the sample sheet and pipeline output directory. If you omit `--report`, the command writes `seqrun-qc-status.csv` in the current directory. An existing report at the selected path is overwritten.
+
+## Debian and Ubuntu
+
+The development package installs `seqrun-qc` and `man 1 seqrun-qc` using the
+system Python. Local checks cover Debian 13 and Ubuntu 24.04 and 26.04 on
+amd64. Native `autopkgtest` exercises the installed CLI. Lifecycle tests
+cover upgrades, reinstallation, removal and purge while checking that saved
+reports survive. Paired builds compare the binary and source artifacts
+byte for byte within each distribution.
+
+See the [packaging guide](tests/packaging/README.md) and
+[reproducible build instructions](tests/packaging/REPRODUCIBILITY.md).
+The package is under development and is not offered through the official
+Debian or Ubuntu repositories.
 
 ## Sample sheet
 
@@ -296,3 +312,8 @@ Before upgrading a workflow that uses saved runs, validate a batch with the new 
 ```
 
 `validate` checks the snapshot schema and evidence offline and returns `0` if every snapshot is valid or `2` if any snapshot is unreadable or invalid. It checks the whole batch and can write results for both valid and invalid inputs to a separate JSON report. Keep the original snapshots so the same inputs can be checked again after an upgrade. A valid snapshot may still record pipeline failures or sample-sheet issues. Use `gate` to decide whether to proceed with a run.
+
+## License
+
+Original project material is distributed under the [MIT License](LICENSE).
+See [third-party material](THIRD_PARTY.md) for the template attribution.
