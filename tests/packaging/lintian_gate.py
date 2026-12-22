@@ -5,7 +5,6 @@ from collections import Counter
 
 # Counts apply to each source or binary, not to the whole upload.
 COMMON = {
-    ("binary", "copyright-without-copyright-notice"): 1,  # rights pending
     ("binary", "initial-upload-closes-no-bugs"): 1,  # no public ITP
 }
 EXTRA = {

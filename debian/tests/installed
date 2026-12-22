@@ -43,7 +43,9 @@ class Installed(unittest.TestCase):
         self.assertEqual(cli.__file__, "/usr/lib/python3/dist-packages/seqrun_qc/cli.py")
         owner = subprocess.check_output(["dpkg-query", "-S", "/usr/bin/seqrun-qc"], text=True)
         self.assertEqual(owner.strip(), "seqrun-qc: /usr/bin/seqrun-qc")
-        expected = "2.7.0"
+        expected = subprocess.check_output(
+            ["dpkg-query", "-W", "-f=${Version}", "seqrun-qc"], text=True
+        ).rsplit("-", 1)[0]
         self.assertEqual(version("seqrun-qc"), expected)
         self.assertEqual(self.qc("--version").strip(), "seqrun-qc " + expected)
         help_text = self.qc("--help")

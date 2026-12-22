@@ -1,6 +1,0 @@
-seqrun-qc (2.7.1~git20261221.15252c1-1) UNRELEASED; urgency=medium
-
-  * Package development snapshot 15252c15ebc23ed4bda1ab54c1ce56f83f63edb6.
-    Upstream Python metadata still reports 2.7.0.
-
- -- @MAINTAINER@  Mon, 21 Dec 2026 22:47:02 +0000

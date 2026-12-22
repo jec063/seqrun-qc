@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import lzma
+import os
 import re
 import subprocess
 import tomllib
@@ -72,16 +73,16 @@ def inventory(directory, target, revision):
             "Wrong packaging revision")
     require(re.fullmatch("[0-9a-f]{40}", upstream), "Invalid source commit")
     require(source_tree == git("rev-parse", upstream + "^{tree}"), "Wrong source tree")
-    changelog = git("show", revision + ":debian/changelog.in")
+    changelog = git("show", revision + ":debian/changelog")
     declared = changelog.splitlines()[0].split()[1].strip("()")
-    base = re.search(r"snapshot ([0-9a-f]{40})", changelog)[1]
-    changed = git("diff", "--name-only", base, head, "--", ".", ":!debian",
-                  ":!tests/packaging", ":!.github/workflows/debian-packaging.yml")
-    require(upstream == (head if changed else base), "Unexpected upstream revision")
-    if changed:
-        declared = declared.removesuffix("-1") + "+ci." + head[:12] + "-1"
+    require(upstream == os.environ.get("QC_UPSTREAM", head), "Unexpected upstream revision")
+    require(not git("diff", "--name-only", upstream, head, "--", ".", ":!debian",
+                    ":!tests/packaging", ":!.github/workflows/debian-packaging.yml"),
+            "Upstream content differs")
     require(version == declared, "Wrong Debian version")
     project = tomllib.loads(git("show", upstream + ":pyproject.toml"))["project"]
+    require(project["name"] == "seqrun-qc" and project["version"] == version.rsplit("-", 1)[0],
+            "Wrong upstream project or version")
     prefix = "seqrun-qc_" + version
     orig = prefix.rsplit("-", 1)[0] + ".orig.tar.xz"
     packaging = prefix + ".debian.tar.xz"
@@ -101,7 +102,7 @@ def inventory(directory, target, revision):
     descriptor(directory, changes, version, primary + [info])
     require(fields["Build-Architecture"] == "amd64", "Unexpected build architecture")
     epoch = re.search(r'SOURCE_DATE_EPOCH="(\d+)"', fields["Environment"])[1]
-    date = changelog.splitlines()[-1].rsplit("  ", 1)[1]
+    date = next(line for line in changelog.splitlines() if line.startswith(" -- ")).rsplit("  ", 1)[1]
     require(int(epoch) == int(parsedate_to_datetime(date).timestamp()), "Wrong changelog epoch")
     check_profile(directory, epoch)
     packages = dict(line.split("\t", 1) for line in (directory / "packages.tsv").read_text().splitlines())

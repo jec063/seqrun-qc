@@ -45,27 +45,22 @@ next() {
     echo "Starting $stage"
 }
 
-# Use the reviewed snapshot for packaging-only changes. Test changed upstream
-# files from HEAD under a distinct development version.
-base=15252c15ebc23ed4bda1ab54c1ce56f83f63edb6
+# Select an immutable upstream tree. Packaging changes may follow that commit.
 head=$(git rev-parse HEAD)
-source_commit=$base
+source_commit=${QC_UPSTREAM:-$head}
+[[ $source_commit =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full upstream commit" >&2; exit 2; }
+[[ $(git rev-parse --verify "$source_commit^{commit}") == "$source_commit" ]]
 paths=(. ':!debian' ':!tests/packaging' ':!.github/workflows/debian-packaging.yml')
-if ! git diff --quiet "$base" "$head" -- "${paths[@]}"; then source_commit=$head; fi
+git diff --quiet "$source_commit" "$head" -- "${paths[@]}" || {
+    echo "Selected upstream content differs from the packaging checkout" >&2
+    exit 1
+}
 mkdir -p "$tmp/work/source"
 root=$tmp/work/source
-# Keep source preparation independent of the invoking shell’s creation mask.
 umask 0022
 git archive "$head" debian | tar -x -C "$root"
-for f in control changelog; do
-    sed 's/@MAINTAINER@/Local CI Only <ci@example.invalid>/' "$root/debian/$f.in" >"$root/debian/$f"
-    rm "$root/debian/$f.in"
-done
-if [[ $source_commit != "$base" ]]; then
-    sed -i "1s/-1)/+ci.${head:0:12}-1)/;s/$base/$head/" "$root/debian/changelog"
-fi
-echo 'CI only. Rights unresolved. Do not distribute.' >"$root/debian/copyright"
 version=$(dpkg-parsechangelog -l"$root/debian/changelog" -S Version)
+git show "$source_commit:pyproject.toml" | grep -Fx "version = \"${version%-*}\""
 orig=$tmp/work/seqrun-qc_${version%-*}.orig.tar.xz
 git archive --prefix="seqrun-qc-${version%-*}/" "$source_commit" -- "${paths[@]}" | xz -T1 >"$orig"
 tar -xf "$orig" --strip-components=1 -C "$root"

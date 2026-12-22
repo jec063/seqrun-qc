@@ -1,7 +1,7 @@
 Source: seqrun-qc
 Section: science
 Priority: optional
-Maintainer: @MAINTAINER@
+Maintainer: Jennifer Chen <jenniferjiabaochen@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                dh-sequence-python3,
                pybuild-plugin-pyproject,
@@ -11,6 +11,8 @@ Build-Depends: debhelper-compat (= 13),
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/jec063/seqrun-qc
+Vcs-Git: https://github.com/jec063/seqrun-qc.git
+Vcs-Browser: https://github.com/jec063/seqrun-qc
 
 Package: seqrun-qc
 Architecture: all

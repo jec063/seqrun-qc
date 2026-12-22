@@ -25,10 +25,13 @@ def run(code, *args):
 assert os.getuid() and sys.prefix == sys.base_prefix
 assert shutil.which("seqrun-qc") == "/usr/bin/seqrun-qc"
 assert cli.__file__ == "/usr/lib/python3/dist-packages/seqrun_qc/cli.py"
-assert version("seqrun-qc") == "2.7.0"
+expected = subprocess.check_output(
+    ["dpkg-query", "-W", "-f=${Version}", "seqrun-qc"], text=True
+).rsplit("-", 1)[0]
+assert version("seqrun-qc") == expected
 assert importlib.util.find_spec("pip") is None
 print(cli.__file__, version("seqrun-qc"))
-assert run(0, "--version").strip() == "seqrun-qc 2.7.0"
+assert run(0, "--version").strip() == "seqrun-qc " + expected
 assert "check" in run(0, "--help")
 run(2, "--unknown")
 run(2, "validate", "missing.json")
