@@ -25,7 +25,7 @@ health. It opts into package documentation on slim images. The application
 checks run as nobody with an empty environment except HOME and PATH.
 Only the scripts, packages and synthetic fixtures are mounted read-only.
 No checkout is mounted. Successful runs print PASS for all three scenarios.
-Keep logs private. The snapshot has temporary metadata and is local only.
+Keep logs private. UNRELEASED builds are local review artifacts.
 
 The inventory check includes the compressed section 1 manual and the Debian
 changelog. Each container enables those paths even on minimized images.
@@ -69,13 +69,10 @@ filter retains stage results and Lintian tags and requires evidence of at
 least 59 regression tests. Additions do not require a count change. A
 deliberate reduction needs review. Run locally for complete failure traces.
 
-1. ci.sh packages committed HEAD. Commit edits first. Packaging-only changes
-   use upstream 15252c1 and the version from changelog.in. When upstream
-   content changes, the archive uses HEAD with a +ci revision suffix. The
-   archive excludes debian/, tests/packaging and the packaging workflow.
-   Review the pinned upstream commit and changelog together at release time.
-   The temporary control and changelog use Local CI Only at example.invalid.
-   The copyright notice conveys no rights.
+1. ci.sh exports the committed upstream files and debian/ separately.
+   The source archive excludes debian/, tests/packaging and the packaging
+   workflow. The Debian layer uses the checked-in control, changelog and
+   copyright directly. See the revision selection instructions below.
 2. Docker starts the target image and checks its identity. Apt installs
    build-essential and test tools, then resolves Build-Depends from control
    with apt-get build-dep. The Docker bridge is disconnected before building.
@@ -84,8 +81,7 @@ deliberate reduction needs review. Run locally for complete failure traces.
    see the staged module and nonzero test discovery.
 3. ShellCheck, gate unit tests and Lintian run in the target. The complete
    .changes manifest covers the source and binary. Read the diagnostic
-   before editing lintian_gate.py. One binary copyright-without-copyright-notice
-   remains pending rights information. One initial-upload-closes-no-bugs
+   before editing lintian_gate.py. One initial-upload-closes-no-bugs
    reflects a local snapshot without an ITP. Only Noble accepts one source
    newer-standards-version because its checker predates Policy 4.7.0.
    Remove resolved exceptions after confirming all target versions. Review
@@ -108,5 +104,37 @@ The workflow has no upload, release or signing step. Package files and
 runtime images are temporary. Changes to mirror contents and floating base
 tags can affect timings and tool findings. Verify the recorded image digest
 and versions before comparing runs. Repeat-build analysis, archive acceptance
-and public distribution remain separate. Owner approval of licensing,
-copyright, maintainer identity and fixture rights is outstanding.
+and public distribution remain separate. Keep the package UNRELEASED until a release is authorized.
+
+## Select upstream source
+
+The default source commit is the packaging checkout's HEAD. To reuse an
+upstream archive identity across packaging-only revisions, fetch the reviewed
+release commit into the full clone. Verify its full object ID against the
+approved release record before setting QC_UPSTREAM. For example, after a
+corresponding tag exists, run the following in Bash using a trusted tag.
+
+```sh
+set -eu
+version=$(dpkg-parsechangelog -S Version)
+export QC_UPSTREAM=$(git rev-parse --verify "refs/tags/v${version%-*}^{commit}")
+git show -s --format='%H %s' "$QC_UPSTREAM"
+tests/packaging/ci.sh debian-13
+```
+
+A full commit ID also works before tagging. The script requires identical
+upstream file content in the selected revision and packaging checkout,
+and a matching Python version in pyproject.toml. Git tags alone do not
+authenticate the publisher. Keep the selected commit and original archive
+unchanged for later Debian revisions of the same upstream release.
+
+For a new upstream version, update pyproject.toml and the first entry in
+debian/changelog together. Use a real changelog date and the appropriate
+Debian revision. Review debian/copyright and the maintainer mailbox.
+The package uses ordinary 3.0 (quilt) metadata. With the corresponding
+orig.tar.xz in the parent directory and build dependencies installed,
+run `dpkg-buildpackage -us -uc -sa` from a clean source tree.
+
+The Python sdist carries application tests and examples. Debian development
+helpers require the full Git checkout. Use the Git-based instructions here
+for Debian source packages.

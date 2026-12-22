@@ -16,6 +16,11 @@ for target in debian-13 ubuntu-24.04 ubuntu-26.04; do
 done
 ```
 
+By default the upstream revision equals the selected packaging revision.
+For a separate [verified upstream commit](README.md#select-upstream-source),
+export QC_UPSTREAM before running the wrapper and keep the same value
+when verifying. The commit must be reachable in both fresh clones.
+
 Each destination must be new and outside the repository. An omitted revision
 defaults to HEAD. Only committed changes are built. Use the same trusted
 revision for the scripts and sources when preparing a new candidate.
@@ -36,16 +41,15 @@ Tags and apt suites move. Record the image digest and dependencies before
 trying to replay an old build. A changed toolchain needs a new comparison.
 
 Git archive supplies tracked upstream content and commit time. Single-threaded
-xz compresses the tar stream. CI renders the templates with a temporary
-identity and a rights warning outside the checkout. The Debian layer is
+xz compresses the tar stream. The committed debian/ files supply
+the package identity, copyright and build rules. The Debian layer is
 created by dpkg-source. Source staging and extraction use umask 0022 because
 dpkg-source can add group write permission with 0002. The subsequent build
 keeps its own umask and must reproduce the initial Debian tarball.
 
 With no override, dpkg-buildpackage sets SOURCE_DATE_EPOCH from the latest
 Debian changelog entry. The hook and .buildinfo must agree with that entry.
-Git time and changelog time coincide for this snapshot but serve different
-purposes. Leave actual build dates intact.
+Git time and changelog time have different sources and can differ. Leave actual build dates intact.
 
 | Observed setting | reference | varied |
 |---|---|---|
@@ -105,7 +109,7 @@ dpkg-deb -c for installed paths.
 
 For a separate reprotest experiment use a disposable Debian 13 builder with
 the build dependencies, reprotest, diffoscope-minimal and tzdata installed.
-Disconnect it from networking. Stage the clean rendered tree as /lab/source
+Disconnect it from networking. Stage the clean source tree with debian/ as /lab/source
 and its original tarball in /lab/up. Use a fresh control and results path.
 
 ```sh
@@ -132,9 +136,8 @@ pair above covers both stages independently. No privileged container is needed.
 Keep the existing three-target CI gate for changes. Run a Debian pair on
 demand for packaging changes, then all three pairs before release review.
 Use reprotest for focused investigations. The pair costs two full pipelines.
-Keep outputs private. Local verification does not establish hosted execution,
-redistribution permission or archive acceptance. Resolve ownership, license,
-data rights and maintainer metadata before any public release.
+Keep outputs private. Local verification does not establish hosted execution
+or distribution archive acceptance.
 
 See the [definition](https://reproducible-builds.org/docs/definition/),
 [epoch specification](https://reproducible-builds.org/specs/source-date-epoch/),
