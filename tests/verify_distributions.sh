@@ -3,6 +3,7 @@
 set -euo pipefail
 
 dist_dir=$(cd "$1" && pwd)
+license=$(realpath "$(dirname "$0")/../LICENSE")
 fixtures=$(cd "$(dirname "$0")/fixtures/compatibility" && pwd)
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -16,6 +17,23 @@ if [[ ${#wheels[@]} -ne 1 || ${#sources[@]} -ne 1 ]]; then
   echo "Expected one wheel and one source distribution in $dist_dir" >&2
   exit 1
 fi
+
+python - "$license" "${wheels[0]}" "${sources[0]}" <<'PYTHON'
+from pathlib import Path
+import sys
+import tarfile
+import zipfile
+
+license_file, wheel, source = map(Path, sys.argv[1:])
+with zipfile.ZipFile(wheel) as archive:
+    notices = [n for n in archive.namelist() if n.endswith("/LICENSE")]
+    assert len(notices) == 1 and archive.read(notices[0]) == license_file.read_bytes()
+with tarfile.open(source) as archive:
+    files = {n.partition("/")[2]: n for n in archive.getnames()}
+    assert archive.extractfile(files["LICENSE"]).read() == license_file.read_bytes()
+    assert "THIRD_PARTY.md" in files
+    assert not any(n.startswith(("tests/packaging/", "debian/")) for n in files)
+PYTHON
 
 for package in "${wheels[0]}" "${sources[0]}"; do
   venv="$work_dir/${package##*/}.venv"
