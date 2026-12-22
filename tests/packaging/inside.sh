@@ -4,7 +4,8 @@ set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 cat /etc/os-release
 # Retain package documentation even under Debian slim defaults.
-echo "path-include /usr/share/doc/seqrun-qc/*" > /etc/dpkg/dpkg.cfg.d/zzseqtest
+printf "%s\n" "path-include /usr/share/doc/seqrun-qc/*" \
+    "path-include /usr/share/man/man1/seqrun-qc.1.gz" > /etc/dpkg/dpkg.cfg.d/zzseqtest
 dpkg --print-architecture
 dpkg-query -W dpkg apt
 test ! -e /usr/bin/python3
@@ -34,6 +35,8 @@ installed() {
     test "$(dpkg-query -W -f=' ${Status} ${Version}' seqrun-qc)" = " install ok installed $1"
     test "$(dpkg-query -W -f='${Depends}' seqrun-qc)" = 'python3:any (>= 3.10)'
     dpkg -S /usr/bin/seqrun-qc | grep '^seqrun-qc: '
+    gzip -t /usr/share/man/man1/seqrun-qc.1.gz
+    test -f /usr/share/doc/seqrun-qc/changelog.Debian.gz
     dpkg -L seqrun-qc | sort > /tmp/list
     xargs stat -c '%n %U:%G %a' </tmp/list
     dpkg -V seqrun-qc | tee /tmp/verify
@@ -69,6 +72,7 @@ upgrade)
     grep -F "upgrade seqrun-qc:all $2~test1 $2" /var/log/dpkg.log
     installed "$2"
     for i in 1 2; do
+        echo "Reinstall attempt $i"
         apt-get -y install --reinstall /input/current.deb
         installed "$2"
     done

@@ -26,3 +26,9 @@ checks run as nobody with an empty environment except HOME and PATH.
 Only the scripts, packages and synthetic fixtures are mounted read-only.
 No checkout is mounted. Successful runs print PASS for all three scenarios.
 Keep logs private. The snapshot has temporary metadata and is local only.
+
+The inventory check includes the compressed section 1 manual and the Debian
+changelog. Each container enables those paths even on minimized images.
+To test CLI behavior independently of package transactions, use the matching
+source and binary artifacts with the native runner in a disposable testbed.
+The installed DEP-8 test uses only the package, Python and synthetic fixtures.
