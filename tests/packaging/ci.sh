@@ -54,6 +54,8 @@ paths=(. ':!debian' ':!tests/packaging' ':!.github/workflows/debian-packaging.ym
 if ! git diff --quiet "$base" "$head" -- "${paths[@]}"; then source_commit=$head; fi
 mkdir -p "$tmp/work/source"
 root=$tmp/work/source
+# Keep source preparation independent of the invoking shell’s creation mask.
+umask 0022
 git archive "$head" debian | tar -x -C "$root"
 for f in control changelog; do
     sed 's/@MAINTAINER@/Local CI Only <ci@example.invalid>/' "$root/debian/$f.in" >"$root/debian/$f"

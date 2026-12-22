@@ -72,9 +72,14 @@ build() {
     (cd source && dpkg-checkbuilddeps && dpkg-buildpackage -S -us -uc -sa)
     mkdir output
     cp ./*.orig.tar.xz output/
-    dpkg-source -x ./*.dsc output/seqrun-qc
+    # dpkg-source otherwise adds group write bits with a cooperative umask.
+    (umask 0022; dpkg-source -x ./*.dsc output/seqrun-qc)
     cd output/seqrun-qc
     dpkg-buildpackage -us -uc -sa "${flags[@]}" 2>&1 | tee /tmp/build.log
+    if [[ $# -gt 0 ]]; then
+        # Repacking the extracted source must preserve the original Debian layer.
+        cmp ../../seqrun-qc_*.debian.tar.xz ../seqrun-qc_*.debian.tar.xz
+    fi
     grep '^Testing .*/.pybuild/.*/build/seqrun_qc/cli.py$' /tmp/build.log
     grep -E '^Ran [1-9][0-9]* tests? in ' /tmp/build.log
     cd ..
