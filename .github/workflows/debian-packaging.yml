@@ -33,13 +33,17 @@ jobs:
         shell: bash
         # Keep fixture contents, full traces and package payloads off hosted logs.
         run: |
-          set -o pipefail
+          # Preserve the failing stage status even if the log check also fails.
+          set +e
           tests/packaging/ci.sh "$TARGET" 2>&1 | awk '
             /^(debian-|ubuntu-|Starting |PASS |Testing |Ran |OK$|FAIL|ERROR|Lintian|Resolved warning|autopkgtest|installed +|Python |PRETTY_NAME=|\[".*@sha256:)/ ||
             /^(dpkg|debhelper|dh-python|lintian|pybuild-plugin-pyproject|shellcheck)[[:space:]]/ ||
-            /^[EWIPX]: / || /^dpkg-.*: error:/ || /^In \/ci\// || /SC[0-9][0-9][0-9][0-9]/ {
+            /^[EWIPX]: / || /^dpkg-.*: error:/ || /^(Error response from daemon|docker:|Err:|AssertionError:|Unexpected warning:|ValueError:)/ || /^In \/ci\// || /SC[0-9][0-9][0-9][0-9]/ {
               print; fflush()
             }
             /^Ran [0-9]+ tests in / && $2 >= 59 { suite = 1 }
             END { if (!suite) { print "Full regression suite not observed (minimum 59)"; exit 1 } }
           '
+          statuses=("${PIPESTATUS[@]}")
+          if (( statuses[0] != 0 )); then exit "${statuses[0]}"; fi
+          exit "${statuses[1]}"
