@@ -45,6 +45,24 @@ def descriptor(directory, name, version, expected):
     return fields
 
 
+def check_profile(directory, epoch):
+    # Read the hook's observations, not the environment requested by the caller.
+    (stamp, path, host, user, mask, zone, encoding, arch, python, home, tmp,
+     tz, locale, seed, parallel, observed_epoch) = (directory / "build.env").read_text().splitlines()
+    if directory.name == "reference":
+        uid, root = "1501", "/work"
+        expected = ("0022", "UTC", "C.UTF-8", "1", "parallel=1")
+    else:
+        uid, root = "2502", "/independent-longer-path"
+        expected = ("0002", "Australia/Sydney", "C", "871", "parallel=3")
+    require((mask, tz, locale, seed, parallel) == expected, "Unexpected build profile")
+    require(path == root + "/output/seqrun-qc" and tmp == root + "/tmp"
+            and home == "/home/builder" + uid and host == "qc-" + directory.name
+            and user.startswith(f"uid={uid}(") and f"gid={uid}(" in user,
+            "Unexpected builder or build path")
+    require(arch == "amd64" and observed_epoch == epoch, "Architecture or epoch mismatch")
+
+
 def inventory(directory, target, revision):
     head, tree, upstream, source_tree, build, image_id, digest_ref = (
         directory / "revision").read_text().splitlines()
@@ -52,6 +70,7 @@ def inventory(directory, target, revision):
     require(distro == target and image == IMAGES[target], "Wrong distribution")
     require(head == revision and tree == git("rev-parse", revision + "^{tree}"),
             "Wrong packaging revision")
+    require(re.fullmatch("[0-9a-f]{40}", upstream), "Invalid source commit")
     require(source_tree == git("rev-parse", upstream + "^{tree}"), "Wrong source tree")
     changelog = git("show", revision + ":debian/changelog.in")
     declared = changelog.splitlines()[0].split()[1].strip("()")
@@ -84,7 +103,7 @@ def inventory(directory, target, revision):
     epoch = re.search(r'SOURCE_DATE_EPOCH="(\d+)"', fields["Environment"])[1]
     date = changelog.splitlines()[-1].rsplit("  ", 1)[1]
     require(int(epoch) == int(parsedate_to_datetime(date).timestamp()), "Wrong changelog epoch")
-    require((directory / "build.env").read_text().splitlines()[-1] == epoch, "Epoch mismatch")
+    check_profile(directory, epoch)
     packages = dict(line.split("\t", 1) for line in (directory / "packages.tsv").read_text().splitlines())
     tools = {k: packages[k] for k in ("dpkg", "dpkg-dev", "debhelper", "dh-python",
                                       "pybuild-plugin-pyproject", "python3", "python3-setuptools",
@@ -98,6 +117,7 @@ def inventory(directory, target, revision):
 
 
 def run(args):
+    require(re.fullmatch("[0-9a-f]{40}", args.revision), "Expected a full Git commit")
     left, right = [args.directory / name for name in ("reference", "varied")]
     a, names, first, deps = inventory(left, args.target, args.revision)
     b, _, second, other = inventory(right, args.target, args.revision)
