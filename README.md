@@ -1,24 +1,27 @@
 # seqrun-qc
 
+[![Python CI](https://github.com/jec063/seqrun-qc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jec063/seqrun-qc/actions/workflows/ci.yml)
+[![Debian packaging](https://github.com/jec063/seqrun-qc/actions/workflows/debian-packaging.yml/badge.svg?branch=main)](https://github.com/jec063/seqrun-qc/actions/workflows/debian-packaging.yml)
+
 `seqrun-qc check` validates paired-end read paths and reports pipeline status from files already on disk. It checks file presence without reading FASTQ contents or running pipeline steps.
 
-[Rerun quick start](#rerun-quick-start) shows how to save two snapshots and create an offline HTML comparison.
-
-[Compatibility in 1.x](docs/compatibility.md) covers the CLI, exit codes, and report formats.
-
-Upgrading from 1.x? See the [2.0 snapshot migration guide](docs/v2-migration.md).
+Use it to find missing files, compare reruns and flag regressions before
+downstream analysis. [Compare two runs](#rerun-quick-start) or
+[set a quality gate](#require-selected-steps-for-a-ci-gate).
 
 ## Install and run
 
-For the published v2.7.0 release, use Python 3.10 through 3.14:
+Use Python 3.10–3.15 with this checkout. The CLI has no third-party runtime
+dependencies. For a packaged installation, download the wheel from the
+[latest GitHub release](https://github.com/jec063/seqrun-qc/releases/latest)
+and install it in a virtual environment with `python -m pip install <wheel-path>`.
+For v2.7.0, use Python 3.10–3.14.
 
-```sh
-python3 -m pip install 'git+https://github.com/jec063/seqrun-qc.git@v2.7.0'
-```
+### Quick start
 
-This checkout supports Python 3.10–3.15 and adds `seqrun-qc --version`.
-Run the demo from the repository root. It deliberately includes invalid rows
-and missing outputs, so exit code 1 is expected. Inspect the CSV for the reasons.
+Run these commands from the repository root. The synthetic demo deliberately
+includes duplicate IDs and a missing input, so the last command exits with
+code 1. Inspect the CSV for the affected samples.
 
 ```sh
 python3 -m venv .venv
@@ -28,16 +31,42 @@ python3 -m venv .venv
 .venv/bin/seqrun-qc check demo/samples.csv demo/output --report /tmp/seqrun-qc-demo.csv
 ```
 
+The demo prints this summary alongside the individual row issues.
+
+```text
+6 rows checked, 2 need correction.
+  Row 3 (duplicate): duplicate sample_id
+  Row 4 (duplicate): duplicate sample_id; missing read2 file: reads/absent.fastq
+Steps: 2 complete, 1 failed, 1 incomplete, 4 pending.
+CSV report: /tmp/seqrun-qc-demo.csv
+```
+
 For your own run, replace the sample sheet and pipeline output directory. If you omit `--report`, the command writes `seqrun-qc-status.csv` in the current directory. An existing report at the selected path is overwritten.
 
 ## Debian and Ubuntu
 
-The development package installs `seqrun-qc` and `man 1 seqrun-qc` using the
-system Python. Local checks cover Debian 13 and Ubuntu 24.04 and 26.04 on
+The Debian package uses the system Python and installs the CLI and a
+section 1 manual. GitHub Actions checks Debian 13 and Ubuntu 24.04 and 26.04 on
 amd64. Native `autopkgtest` exercises the installed CLI. Lifecycle tests
 cover upgrades, reinstallation, removal and purge while checking that saved
-reports survive. Paired builds compare the binary and source artifacts
+reports survive. Local paired builds compare the binary and source artifacts
 byte for byte within each distribution.
+
+To build locally on the matching amd64 distribution, follow the
+[build prerequisites](tests/packaging/README.md#reproduce-the-packaging-workflow).
+The paired verifier also needs Python 3.11 or newer and GNU diffutils.
+On Debian 13, run the following in Bash from a trusted checkout.
+The first command creates a private workspace. The rebuild command runs two
+complete pipelines and keeps the verified local packages.
+
+```sh
+work=$(mktemp -d)
+tests/packaging/reproducible.sh debian-13 "$work/pair" &&
+  sudo apt install "$work"/pair/reference/seqrun-qc_*_all.deb
+```
+
+For Ubuntu use `ubuntu-24.04` or `ubuntu-26.04` in place of `debian-13`.
+Run `seqrun-qc --help` or `man 1 seqrun-qc` after installation.
 
 See the [packaging guide](tests/packaging/README.md) and
 [reproducible build instructions](tests/packaging/REPRODUCIBILITY.md).
@@ -298,7 +327,12 @@ Repeat `--sample-id ID` to gate exact sample IDs. A policy can also declare a no
 
 The scoped demo passes because the selected sample completed alignment. Counts, row validation issues, and the minimum sample requirement apply to selected rows. Unknown IDs exit `2`. Filtered JSON includes a `sample_filter` array, and the terminal and HTML reports display the selection. Without a selection, the gate checks the whole run.
 
-### Compatibility and release packages
+## Testing and compatibility
+
+[GitHub Actions](https://github.com/jec063/seqrun-qc/actions) runs the
+Python test matrix and Linux packaging checks. See the [1.x compatibility
+contract](docs/compatibility.md) and the [2.0 migration guide](docs/v2-migration.md)
+when working with older snapshots.
 
 The [release guide](docs/releases.md) describes how GitHub Actions verifies the wheel and source distribution before attaching them to a draft release.
 
