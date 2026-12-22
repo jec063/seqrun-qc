@@ -1,0 +1,23 @@
+Source: seqrun-qc
+Section: science
+Priority: optional
+Maintainer: Jennifer Chen <jenniferjiabaochen@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               pybuild-plugin-pyproject,
+               python3-all,
+               python3-setuptools (>= 68),
+               python3-wheel
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/jec063/seqrun-qc
+Vcs-Git: https://github.com/jec063/seqrun-qc.git
+Vcs-Browser: https://github.com/jec063/seqrun-qc
+
+Package: seqrun-qc
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, python3:any (>= 3.10)
+Description: check paired-end sample sheets and report pipeline file status
+ Inspect existing files and completion markers, compare saved snapshots
+ and evaluate quality gates from the command line. Checks use file paths
+ without reading FASTQ contents or running pipeline steps.

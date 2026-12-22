@@ -1,0 +1,6 @@
+seqrun-qc (2.7.1-1) UNRELEASED; urgency=medium
+
+  * Initial Debian packaging with pybuild, a section 1 manual and
+    installed-package tests.
+
+ -- Jennifer Chen <jenniferjiabaochen@gmail.com>  Tue, 22 Dec 2026 09:03:24 +0000

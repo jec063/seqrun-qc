@@ -1,0 +1,146 @@
+.TH SEQRUN-QC 1 "December 21, 2026" "seqrun-qc" "User Commands"
+.SH NAME
+seqrun\-qc \- validate paired read paths and report pipeline file status
+.SH SYNOPSIS
+.B seqrun\-qc
+.I command
+.RI [ arguments ]
+.RI [ options ]
+.br
+.B seqrun\-qc
+.RB { \-\-help " | " \-\-version }
+.SH DESCRIPTION
+Check a sample sheet against files already on disk.
+The program neither reads sequence contents nor runs pipeline steps.
+Save a JSON snapshot to review evidence later without the original files.
+.SH COMMANDS
+.TP
+.BI "check " "sheet directory"
+Write one CSV record per input row.
+Invalid rows list all issues and have empty step columns.
+Flag every occurrence of a duplicate sample ID and report missing read files.
+.TP
+.BI "compare " "before after"
+Compare two saved snapshots in order.
+.TP
+.BI "history " "first second third " ...
+Compare adjacent pairs of three or more snapshots in the supplied order.
+.TP
+.BI "gate " snapshot
+Require complete steps in selected rows.
+Invalid rows, unmet steps or too few valid samples fail the gate.
+Specify either
+.B \-\-require\-complete
+or
+.BR \-\-policy .
+.TP
+.BI "validate " "snapshot " ...
+Check one or more saved snapshots for structural and internal consistency.
+.TP
+.BI "migrate " "snapshot " "\-\-json\-report " file
+Convert a saved snapshot to a separate file.
+.TP
+.B schema
+Print the JSON Schema for a snapshot to standard output.
+.TP
+.BI "inspect " snapshot
+Show saved rows and the file evidence for each step.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show help for the program or a command.
+.TP
+.B \-\-version
+Print the application version.
+.TP
+.BI \-\-report " file"
+Set the check CSV destination (default: seqrun\-qc\-status.csv).
+An existing report can be overwritten.
+.TP
+.BI \-\-config " file"
+Replace the default check steps with a JSON object containing an ordered
+steps array.
+Each step needs a unique name and a nonempty outputs array.
+For example, require both alignment files with:
+.PP
+.nf
+{"steps":[{"name":"align","outputs":["a.bam","a.bam.bai"]}]}
+.fi
+.TP
+.BI \-\-json\-report " file"
+Write a check snapshot or the selected command's JSON result.
+Required for migrate and unavailable for schema.
+.TP
+.BI \-\-run\-label " label"
+Label a check snapshot (requires JSON output in version 2).
+Use nonblank printable text.
+.TP
+.BR \-\-snapshot\-version " 1|2"
+Select the check or migrate output format or the schema to print
+(default: 2).
+Version 1 snapshots remain readable.
+Converting to version 1 drops the run label.
+.TP
+.BI \-\-sample\-id " id"
+Select an exact ID for compare, history, gate or inspect.
+Repeat to select more than one.
+.TP
+.BI \-\-csv\-report " file"
+Write transitions from compare or history.
+.TP
+.BI \-\-html\-report " file"
+Write a standalone compare, history or gate report.
+.TP
+.B \-\-fail\-on\-regression
+For compare or history, return 1 if a previously complete step regresses
+under the same definition in any interval.
+.TP
+.BI \-\-require\-complete " step"
+Require this step for every selected valid sample.
+Repeat for multiple steps.
+At least one valid sample is required.
+.TP
+.BI \-\-policy " file"
+Read a JSON gate policy with schema_version 1, required_steps and optional
+minimum_valid_samples and sample_ids.
+Do not combine policy sample_ids with
+.BR \-\-sample\-id .
+.SH INPUT FILES
+Use UTF\-8 CSV with unique headers including sample_id, read1 and read2.
+IDs are case sensitive.
+Read paths must name regular files and may be absolute or relative
+to the sheet's directory.
+.PP
+Under the output directory, check each sample's trim and qc subdirectories.
+The trim step expects read1.trimmed.fastq and read2.trimmed.fastq.
+The qc step expects metrics.tsv.
+A complete step has done.marker and all outputs.
+A lone failure marker (failed.txt) takes precedence over outputs.
+No evidence means pending.
+Conflicting markers or partial evidence mean incomplete.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+By default, comparisons can succeed with regressions.
+.TP
+.B 1
+Check found issues, a gate failed or a requested regression check failed.
+.TP
+.B 2
+Usage, input, snapshot validation or I/O error.
+.SH EXAMPLES
+In a new empty directory, create placeholder files for one complete sample:
+.PP
+.nf
+mkdir \-p out/S/trim out/S/qc
+touch R1 R2 out/S/qc/done.marker out/S/qc/metrics.tsv
+touch out/S/trim/done.marker
+touch out/S/trim/read1.trimmed.fastq out/S/trim/read2.trimmed.fastq
+echo sample_id,read1,read2 > sheet.csv
+echo S,R1,R2 >> sheet.csv
+seqrun\-qc check sheet.csv out \-\-json\-report run.json
+seqrun\-qc validate run.json
+seqrun\-qc gate run.json \-\-require\-complete qc
+seqrun\-qc inspect run.json \-\-sample\-id S
+.fi
