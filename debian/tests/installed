@@ -1,0 +1,95 @@
+#!/usr/bin/python3 -I
+"""Black-box checks of the installed package, independent of a build tree."""
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from seqrun_qc import cli
+
+
+SOURCE = Path.cwd()
+COMMANDS = "check compare history gate validate migrate schema inspect".split()
+
+
+class Installed(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory(dir=os.environ["AUTOPKGTEST_TMP"])
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+
+    def qc(self, *args, code=0):
+        result = subprocess.run(
+            ["seqrun-qc", *args], cwd=self.work, text=True, capture_output=True,
+            env={"PATH": "/usr/bin:/bin", "HOME": str(self.work), "LC_ALL": "C.UTF-8"},
+        )
+        self.assertEqual(result.returncode, code, result)
+        self.assertNotIn("Traceback", result.stderr)
+        if code == 2:
+            self.assertIn("seqrun-qc:", result.stderr)
+        else:
+            self.assertEqual(result.stderr, "")
+        return result.stderr if code == 2 else result.stdout
+
+    def test_installation(self):
+        self.assertEqual(shutil.which("seqrun-qc"), "/usr/bin/seqrun-qc")
+        self.assertEqual(cli.__file__, "/usr/lib/python3/dist-packages/seqrun_qc/cli.py")
+        owner = subprocess.check_output(["dpkg-query", "-S", "/usr/bin/seqrun-qc"], text=True)
+        self.assertEqual(owner.strip(), "seqrun-qc: /usr/bin/seqrun-qc")
+        expected = "2.7.0"
+        self.assertEqual(version("seqrun-qc"), expected)
+        self.assertEqual(self.qc("--version").strip(), "seqrun-qc " + expected)
+        help_text = self.qc("--help")
+        manual = (SOURCE / "debian/seqrun-qc.1").read_text()
+        for name in COMMANDS:
+            self.assertIn(name, help_text)
+            self.assertIn(name, manual)
+            self.assertIn("usage:", self.qc(name, "--help"))
+        self.assertIn("invalid choice", self.qc("unknown", code=2))
+
+    def test_sheet(self):
+        (self.work / "r").touch()
+        sheet = self.work / "sheet.csv"
+        sheet.write_text("sample_id,read1,read2\nA,r,absent\nA,r,r\n")
+        self.qc("check", sheet, ".", "--report", "issues.csv", code=1)
+        with (self.work / "issues.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertIn("duplicate sample_id", row["issues"])
+        self.assertIn("missing read2 file", rows[0]["issues"])
+        self.assertIn("properties", json.loads(self.qc("schema")))
+
+    def test_offline_workflow(self):
+        demo = shutil.copytree(SOURCE / "demo", self.work / "demo")
+        for name in ("after", "final"):
+            self.qc("check", "demo/rerun/samples.csv", "demo/rerun/" + name,
+                    "--config", "demo/flat/steps.json", "--json-report", name + ".json",
+                    code=1 if name == "after" else 0)
+        demo.rename(self.work / "archived")
+        old = self.work / "old.json"
+        fixture = SOURCE / "tests/fixtures/compatibility/v0.2.0-before.json"
+        old.write_bytes(fixture.read_bytes())
+        self.qc("migrate", old, "--json-report", "before.json")
+        snapshots = ["before.json", "after.json", "final.json"]
+        self.assertEqual(json.loads((self.work / "before.json").read_text())["schema_version"], 2)
+        self.qc("validate", *snapshots)
+        self.qc("compare", *snapshots[:2], "--fail-on-regression", "--html-report",
+                "changes.html", code=1)
+        self.assertIn("regresses", (self.work / "changes.html").read_text())
+        self.qc("history", *snapshots)
+        self.qc("gate", "after.json", "--require-complete", "align", code=1)
+        self.qc("gate", "final.json", "--require-complete", "align")
+        self.assertIn("regresses", self.qc("inspect", "after.json", "--sample-id", "regresses"))
+        self.assertEqual(old.read_bytes(), fixture.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main(testRunner=unittest.TextTestRunner(stream=sys.stdout, verbosity=2))
