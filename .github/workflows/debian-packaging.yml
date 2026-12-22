@@ -1,0 +1,45 @@
+name: Debian packaging
+
+on:
+  pull_request:
+  push:
+    branches: [main, packaging/debian]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debian-packaging-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Package on ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [debian-13, ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build, audit and exercise the package
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        # Keep fixture contents, full traces and package payloads off hosted logs.
+        run: |
+          set -o pipefail
+          tests/packaging/ci.sh "$TARGET" 2>&1 | awk '
+            /^(debian-|ubuntu-|Starting |PASS |Testing |Ran |OK$|FAIL|ERROR|Lintian|Resolved warning|autopkgtest|installed +|Python |PRETTY_NAME=|\[".*@sha256:)/ ||
+            /^(dpkg|debhelper|dh-python|lintian|pybuild-plugin-pyproject|shellcheck)[[:space:]]/ ||
+            /^[EWIPX]: / || /^dpkg-.*: error:/ || /^In \/ci\// || /SC[0-9][0-9][0-9][0-9]/ {
+              print; fflush()
+            }
+            /^Ran [0-9]+ tests in / && $2 >= 59 { suite = 1 }
+            END { if (!suite) { print "Full regression suite not observed (minimum 59)"; exit 1 } }
+          '
