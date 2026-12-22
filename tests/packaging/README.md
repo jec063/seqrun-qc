@@ -32,3 +32,79 @@ changelog. Each container enables those paths even on minimized images.
 To test CLI behavior independently of package transactions, use the matching
 source and binary artifacts with the native runner in a disposable testbed.
 The installed DEP-8 test uses only the package, Python and synthetic fixtures.
+
+## Reproduce the packaging workflow
+
+On an amd64 Linux machine use Bash, Git with full history, Docker Engine,
+dpkg-dev, GNU coreutils, tar, gzip, xz and a system CA bundle. Use a fresh
+trusted checkout. Run from the repository root.
+
+```sh
+tests/packaging/ci.sh debian-13
+tests/packaging/ci.sh ubuntu-24.04
+tests/packaging/ci.sh ubuntu-26.04
+```
+
+Run all three with a nonzero status if any target fails.
+
+```sh
+status=0
+for target in debian-13 ubuntu-24.04 ubuntu-26.04; do
+    tests/packaging/ci.sh "$target" >"$target.log" 2>&1 || status=1
+done
+exit "$status"
+```
+
+Local logs contain synthetic reports and transaction details. Keep them
+private. Docker access is powerful. Run untrusted changes only on isolated
+disposable runners. Never execute the null backend on the host.
+
+### What runs
+
+The workflow checks every pull request, pushes to main and packaging/debian
+and manual dispatches. No path filters or reduced checks. The hosted log
+filter retains stage results and Lintian tags and requires evidence of at
+least 59 regression tests. Additions do not require a count change. A
+deliberate reduction needs review. Run locally for complete failure traces.
+
+1. ci.sh packages committed HEAD. Commit edits first. Packaging-only changes
+   use upstream 15252c1 and the version from changelog.in. When upstream
+   content changes, the archive uses HEAD with a +ci revision suffix. The
+   archive excludes debian/, tests/packaging and the packaging workflow.
+   Review the pinned upstream commit and changelog together at release time.
+   The temporary control and changelog use Local CI Only at example.invalid.
+   The copyright notice conveys no rights.
+2. Docker starts the target image and checks its identity. Apt installs
+   build-essential and test tools, then resolves Build-Depends from control
+   with apt-get build-dep. The Docker bridge is disconnected before building.
+   The builder verifies loopback-only networking, extracts the unsigned
+   source and builds it again without Git. The existing pybuild guard must
+   see the staged module and nonzero test discovery.
+3. ShellCheck, gate unit tests and Lintian run in the target. The complete
+   .changes manifest covers the source and binary. Read the diagnostic
+   before editing lintian_gate.py. One binary copyright-without-copyright-notice
+   remains pending rights information. One initial-upload-closes-no-bugs
+   reflects a local snapshot without an ITP. Only Noble accepts one source
+   newer-standards-version because its checker predates Policy 4.7.0.
+   Remove resolved exceptions after confirming all target versions. Review
+   new tags for real defects first. Any proposed exception needs exact scope,
+   count, rationale and a regression test. Never regenerate from logs.
+4. Native autopkgtest uses the isolated builder as a disposable null testbed.
+   Inspect the installed test summary and three unittest results. Check the
+   runner exit even after PASS. For infrastructure failures check apt sources,
+   apt-utils, offline cleanup and the unprivileged account. External apt
+   sources are moved aside before the runner refreshes local indices.
+   Manual checks include restoring Ubuntu's diverted man command, enabling
+   documentation on slim images, rendering and running examples.
+5. Each run stages a new runtime image with cached interpreter archives and
+   exercises all three lifecycle paths offline. A failure names the stage.
+   Find the last START marker and preceding apt or assertion output. Repeat
+   the target command or use the standalone lifecycle invocation above with
+   a matching private package. The upgrade uses identical application code.
+
+The workflow has no upload, release or signing step. Package files and
+runtime images are temporary. Changes to mirror contents and floating base
+tags can affect timings and tool findings. Verify the recorded image digest
+and versions before comparing runs. Repeat-build analysis, archive acceptance
+and public distribution remain separate. Owner approval of licensing,
+copyright, maintainer identity and fixture rights is outstanding.
